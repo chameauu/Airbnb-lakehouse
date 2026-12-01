@@ -119,6 +119,32 @@ def main() -> int:
 
         (OUT / f"{name}.sql").write_text(sql.strip() + "\n", encoding="utf-8")
 
+        # The interpretation is the answer. A CSV without its reading is a table, not a
+        # finding, and a deck built from stdout loses it the moment the terminal closes.
+        md = [
+            f"# {name}",
+            "",
+            "## Question",
+            "",
+            question,
+            "",
+            "## SQL",
+            "",
+            "```sql",
+            sql.strip(),
+            "```",
+            "",
+            "## Result",
+            "",
+            "| " + " | ".join(str(c) for c in columns) + " |",
+            "|" + "---|" * len(columns),
+        ]
+        for row in rows:
+            cells = ["" if value is None else str(value) for value in row]
+            md.append("| " + " | ".join(cells) + " |")
+        md += ["", "## Interpretation", "", interpretation, ""]
+        (OUT / f"{name}.md").write_text("\n".join(md), encoding="utf-8")
+
         print(f"\n=== {name} ===")
         print(f"Q: {question}")
         print(f"   {len(rows)} rows -> {path}")

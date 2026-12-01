@@ -13,36 +13,26 @@ Artefacts: assets/demo3/{before,deleted,time_travel,purged,reingest_guard,regist
 
 from __future__ import annotations
 
-import hashlib
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
-import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
+
+from ingest import erasure
+from ingest.erasure import filter_suppressed
+from ingest.storage import STORAGE
 
 SOURCE = "s3://lakehouse/bronze/reviews"
 SCRATCH = "s3://lakehouse/scratch/demo3_reviews"
-REGISTER = "s3://lakehouse/scratch/demo3_erasure_register"
-BATCH = "2025-12-12"
 OUT = Path("assets/demo3")
-SALT = "demo3-local-salt"  # in production this lives in a secret, never in the repo
 
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
-
-
-def subject_key(reviewer_id: str) -> str:
-    """Pseudonymous handle. The register must not itself become a list of names."""
-    return hashlib.sha256(f"{SALT}:{reviewer_id}".encode()).hexdigest()
+# The register and the salt belong to the pipeline, not to this script. A demo with its own
+# salt writes hashes the ingest guard cannot match — which is exactly how an erasure silently
+# fails and the person reappears in the next batch.
+subject_key = erasure.subject_key
+REGISTER = erasure.register_uri()
 
 
 def count_for(uri: str, column: str, value: str, version: int | None = None) -> int:
@@ -61,28 +51,33 @@ def main() -> int:
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
 
-    # Seed a scratch copy of one batch: the demo never erases from the real bronze table.
+    # Seed a scratch copy of the whole reviews table — every batch — so erasure is demonstrated
+    # across layers and across snapshots, not on one convenient slice.
     src = DeltaTable(SOURCE, storage_options=STORAGE)
     con.register("src", src.to_pyarrow_table())
-    seed = con.sql(f"SELECT * FROM src WHERE _batch_id = '{BATCH}'").to_arrow_table()
+    seed = con.sql("SELECT * FROM src").to_arrow_table()
     con.unregister("src")
     write_deltalake(
         SCRATCH, seed, mode="overwrite", schema_mode="overwrite", storage_options=STORAGE
     )
 
-    # Pick a subject with few reviews so the demo stays small and the arithmetic is checkable.
+    # Pick a subject present in more than one snapshot: if they appear once, cross-batch
+    # erasure cannot be shown and the demo quietly becomes a single-row delete.
     con.register("seed", seed)
     subject = con.sql(
         """
-        SELECT reviewer_id, any_value(reviewer_name) AS name, count(*) AS n
+        SELECT reviewer_id, any_value(reviewer_name) AS name,
+               count(*) AS n, count(DISTINCT _batch_id) AS batches
         FROM seed
         WHERE reviewer_id IS NOT NULL AND reviewer_name IS NOT NULL
-        GROUP BY 1 HAVING count(*) BETWEEN 2 AND 4
-        ORDER BY 1 LIMIT 1
+        GROUP BY 1 HAVING count(DISTINCT _batch_id) >= 2 AND count(*) BETWEEN 2 AND 6
+        ORDER BY batches DESC, n ASC
+        LIMIT 1
         """
     ).fetchall()[0]
     con.unregister("seed")
-    reviewer_id, _reviewer_name, expected = subject[0], subject[1], int(subject[2])
+    reviewer_id, _reviewer_name = subject[0], subject[1]
+    expected = int(subject[2])
 
     before_version = DeltaTable(SCRATCH, storage_options=STORAGE).version()
     total_before = DeltaTable(SCRATCH, storage_options=STORAGE).to_pyarrow_table().num_rows
@@ -111,29 +106,31 @@ def main() -> int:
         purge_error = f"{type(exc).__name__}: {str(exc).splitlines()[0][:140]}"
 
     # 5. Re-ingest guard: the next snapshot of the same source still contains the person.
+    # The register lives in the pipeline (ingest.erasure), not in this script — which is the
+    # difference between an erasure that survives the next quarterly batch and one that does not.
     row = {
         "subject_key": subject_key(reviewer_id),
-        "erased_at": datetime.now(UTC).isoformat(),
+        "erased_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "table_name": "reviews",
         "rows_removed": rows_before,
         "files_purged": len(removed),
         "request_reference": "DEMO-ERASURE-001",
     }
-    write_deltalake(
-        REGISTER,
-        pa.Table.from_pylist([row]),
-        mode="append",
-        schema_mode="merge",
-        storage_options=STORAGE,
+    erasure.register_erasure(
+        subject_key_value=row["subject_key"],
+        table_name=row["table_name"],
+        rows_removed=row["rows_removed"],
+        files_purged=row["files_purged"],
+        request_reference=row["request_reference"],
     )
 
-    # The guard is a per-row lookup against the register, applied at ingest.
-    suppressed = set(_register_keys())  # the register already stores hashes
-    source_rows = src.to_pyarrow_table().column("reviewer_id").to_pylist()
-    would_reingest = sum(1 for r in source_rows if str(r) == reviewer_id)
-    surviving = sum(
-        1 for r in source_rows if str(r) == reviewer_id and subject_key(str(r)) not in suppressed
-    )
+    # Re-run the pipeline's own filter against an upstream re-publication of the person.
+    upstream = src.to_pyarrow_table()
+    upstream_ids = [str(r) for r in upstream.column("reviewer_id").to_pylist()]
+    would_reingest = sum(1 for r in upstream_ids if r == reviewer_id)
+    kept, suppressed_rows = filter_suppressed(upstream)
+    kept_ids = [str(r) for r in kept.column("reviewer_id").to_pylist()]
+    surviving = sum(1 for r in kept_ids if r == reviewer_id)
     con.close()
 
     files = [
@@ -142,7 +139,7 @@ def main() -> int:
             [
                 "DEMO 3 — before erasure",
                 f"table              {SCRATCH}",
-                f"batch              {BATCH}",
+                "batches            all four snapshots",
                 f"version            {before_version}",
                 f"total rows         {total_before}",
                 f"subject rows       {rows_before}",

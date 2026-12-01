@@ -24,18 +24,11 @@ from pathlib import Path
 import duckdb
 from deltalake import DeltaTable, write_deltalake
 
+from ingest.erasure import filter_suppressed
+from ingest.storage import STORAGE
+
 FROZEN = Path("data/frozen")
 URI = "s3://lakehouse/bronze/reviews"
-
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
 
 
 def sha256_of(path: Path, chunk: int = 1 << 20) -> str:
@@ -85,6 +78,10 @@ def main() -> int:
         ingested = datetime.now(UTC).isoformat(timespec="seconds")
         import pyarrow as pa
 
+        # Suppression belongs here, not in a demo: an erased reviewer is re-published by the
+        # next quarterly snapshot, and ingesting them again silently undoes article 17.
+        table, suppressed = filter_suppressed(table, key_column="reviewer_id")
+
         table = table.append_column("_source_file", pa.array([src.name] * table.num_rows))
         table = table.append_column("_source_sha256", pa.array([digest] * table.num_rows))
         table = table.append_column("_ingested_at", pa.array([ingested] * table.num_rows))
@@ -102,6 +99,7 @@ def main() -> int:
         print(
             f"[ok]   {batch_id}  {table.num_rows:>8} rows  "
             f"{table.num_columns} cols  {src.stat().st_size:,} B"
+            + (f"  ({suppressed} suppressed)" if suppressed else "")
         )
 
     con.close()

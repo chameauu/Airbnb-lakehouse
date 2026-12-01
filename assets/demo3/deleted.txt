@@ -1,5 +1,5 @@
 DEMO 3 — after DELETE from the current version
-version            12 -> 13
+version            16 -> 17
 subject rows now   0
-total rows         518583  (expected 518583)
+total rows         2078936  (expected 2078936)
 the row is gone from the current version, and nothing else moved

@@ -21,20 +21,13 @@ import duckdb
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 
+from ingest.storage import STORAGE
+
 BUCKET = "lakehouse"
 URI = f"s3://{BUCKET}/bronze/listings"
 MANIFEST = Path("data/manifest.csv")
 FROZEN = Path("data/frozen")
 
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
 
 TECH_COLUMNS = ["_source_file", "_source_sha256", "_ingested_at", "_batch_id"]
 
