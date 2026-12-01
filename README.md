@@ -131,8 +131,10 @@ a coverage fact, which is why it lives in its own table rather than inflating th
 
 ## Analyses
 
-`analysis/scenarios.py` writes, per scenario, the question, the exact SQL, a CSV result and a short
-interpretation that names one limitation. Results land in `analysis/out/`.
+`analysis/scenarios.py` writes, per scenario, four files into `analysis/out/`: the question, the
+exact SQL (`.sql`), the result (`.csv`) and a `.md` carrying the question, the query, the result
+table and an interpretation that names one limitation. The interpretation is part of the artefact,
+not console output — an answer that lives only in a terminal is not an answer anyone can check.
 
 | Scenario | What it answers |
 |---|---|
@@ -147,10 +149,29 @@ Each demonstration is a runnable module under `demos/` that writes its evidence 
 
 | Module | What it shows |
 |---|---|
-| `demos.demo1_schema_evolution` | reads the table's own history: v0 has 89 columns, v3 has 94. Measures the NULL question instead of asserting it — the pre-change batch is 100% NULL and 0% zero |
-| `demos.demo2_merge_audit` | a five-listing correction merged on `(listing_id, _batch_id)`: 5 updated, 0 inserted, version 1 → 2, total asking +161.88 EUR against an expected +161.88, and v1 still returns the pre-correction figure |
+| `demos.demo1_schema_evolution` | reads the table's own history: v0 has 89 columns, v3 has 94. Measures the NULL question instead of asserting it — the pre-change batch is 100% NULL and 0% literal zero |
+| `demos.demo2_merge_audit` | a six-row correction merged on a stable key: 5 updated and 1 inserted, total asking +565.31 EUR against an independently computed +565.31, and the previous version still returns the pre-correction figure |
+| `demos.demo3_erasure` | erases one reviewer from all four snapshots: `DELETE` takes 4 rows, the old version still returns them, `VACUUM` purges the files and the old version then fails, the register records a salted hash, and the ingest guard drops the person when the source re-publishes them |
 | `demos.demo4_constraint_atomicity` | adds a CHECK constraint, attempts a write carrying `price_eur = -5`, records the rejection and that version and row count are unchanged |
 | `demos.demo5_transaction_history` | renders the transaction log with human timestamps, operation parameters and per-commit metrics |
+| `demos.demo6_optimize_zorder` | compaction 132 files → 4 (100.4 MB → 56.6 MB), then Z-order against a compaction-only control on equal files: files covering the filter 4 of 4 → 1 of 2, scan 18.5 ms → 14.0 ms (1.32x) |
+
+## Erasure, and why it lives in the pipeline
+
+Article 17 is not a `DELETE`. A delete hides a row from the current version; the row stays readable
+through time travel, and the next quarterly snapshot re-publishes the person. `ingest/erasure.py` is
+therefore part of the ingest path, not a demonstration:
+
+- `subject_key()` hashes a platform identifier with a salt read from `LAKEHOUSE_PII_SALT`. The salt
+  is not committed; without the variable the module warns and uses a known-bad demo salt.
+- `register_erasure()` appends to `governance/erasure_register` — append-only, because the log of
+  erasures is itself evidence. It stores the hash, never the identifier.
+- `filter_suppressed()` runs inside `ingest/bronze_reviews.py` **before** the write, and the ingest
+  log reports how many rows it dropped.
+
+The full sequence, with the old version proving the row was still there, is what `demos.demo3_erasure`
+records. The register location is overridable with `LAKEHOUSE_REGISTER_URI`, which is how the tests
+avoid writing to the real one.
 
 ## Commands
 
@@ -166,8 +187,9 @@ Each demonstration is a runnable module under `demos/` that writes its evidence 
 | `uv run python -m transform.silver` | Cast, deduplicate and quarantine |
 | `uv run python -m transform.gold` | Rebuild the aggregates |
 | `uv run python -m analysis.scenarios` | Run every analysis and write SQL + CSV + interpretation |
-| `uv run pytest -m "not integration"` | Unit tests, no Docker required |
-| `uv run pytest -m integration` | Integration tests against a live SeaweedFS |
+| `uv run python -m demos.demo3_erasure` | Erase one reviewer, purge, register, prove the guard |
+| `uv run python -m pytest -q` | Full suite; integration tests need the container running |
+| `uv run python -m pytest -m "not integration" -q` | Unit tests only, no Docker required |
 
 ## What this guarantees
 
@@ -178,6 +200,8 @@ Each demonstration is a runnable module under `demos/` that writes its evidence 
   through time travel.
 - **Deletion that is real.** `DELETE` removes a row from the current version; `VACUUM` removes it
   from history as well.
+- **Erasure that survives the next batch.** A registered subject key is filtered out during ingest,
+  so a later snapshot republishing the person does not restore them.
 - **Enforced constraints.** A write violating a table constraint is rejected and the table's
   version does not advance.
 - **Reproducibility.** Every snapshot is content-addressed; `uv.lock` pins every dependency.
