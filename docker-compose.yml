@@ -1,0 +1,19 @@
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.48
+    container_name: lakehouse-seaweedfs
+    ports:
+      - "8333:8333"
+      - "9333:9333"
+    command: >
+      server
+      -dir=/data
+      -s3
+      -s3.port=8333
+      -master.volumeSizeLimitMB=1024
+    volumes:
+      - seaweedfs-data:/data
+    restart: unless-stopped
+
+volumes:
+  seaweedfs-data:

@@ -25,3 +25,7 @@ logs/
 .DS_Store
 .idea/
 .vscode/
+
+# Working records (plans, council transcripts, templates) — never shipped
+docss/
+notes

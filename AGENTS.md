@@ -5,9 +5,10 @@
 > `docss/plan.md` freezes the plan. `research/` holds the evidence. `docss/council-*.md` records
 > the decisions and why they were taken. This file defines how we work.
 
-**Status:** dataset chosen and frozen. Provenance gate run — all four Amsterdam snapshots live,
-85→90 column change confirmed by name and count. Next: Gate 0 second half (stack pins +
-`add_constraint` enforcement).
+**Status:** Gate 0 passed 4/4 — Python 3.13.5 with the three pins installed, SeaweedFS
+round-trips through delta-rs, `add_constraint` genuinely rejects a violating write, DuckDB reads
+Delta via Arrow. Provenance gate run — all four Amsterdam snapshots live, 85→90 column change
+confirmed by name and count. Next: Stage 0 freeze (listings + reviews, sha256 manifest).
 
 ---
 
@@ -85,7 +86,7 @@ Rules:
 - Never commit `.env`, credentials, or the SeaweedFS data volume.
 - Commits are atomic: one logical change, message says what changed and why.
 - The repo ships exactly what a reader needs: `README.md`, `LICENSE`/attribution note, the
-  pipeline package, `docker-compose.yml`, `requirements.txt`, and the demo scripts.
+  pipeline package, `docker-compose.yml`, `pyproject.toml` + `uv.lock`, and the demo scripts.
 
 ---
 
@@ -171,6 +172,10 @@ one mapping row; it propagates to every layer without a per-subject key subsyste
 
 - Python 3.11–3.13. Pinned: `deltalake==1.6.6`, `duckdb==2.0.0`, `pyarrow==26.0.1`,
   `chrislusf/seaweedfs:4.48`.
+- **`uv` is the only Python package manager.** `pyproject.toml` declares the dependencies,
+  `uv.lock` pins the resolved set, `uv sync --frozen` reproduces the environment. Never
+  `pip install`, never `requirements.txt`, never `python -m venv` — a second path to the same
+  environment is how reproducibility dies.
 - One package, `lakehouse/`, with `ingest/`, `transform/`, `demos/`, `analysis/`, `tests/`.
 - Type hints on public functions. Line length 100.
 - Adding a dependency requires a stated need and a note that the standard library cannot do it.
@@ -294,12 +299,14 @@ These are the supported commands. Keep them working.
 
 | Command | Purpose |
 |---|---|
+| `uv sync --frozen` | Rebuild the environment from `pyproject.toml` + `uv.lock` |
+| `uv add <pkg>==<version>` | Add a dependency and update the lock |
+| `uv run python -m pytest -q` | Full test suite, inside the locked environment |
+| `uv run python -m pytest tests/test_capabilities.py -q` | The Gate 0 matrix |
+| `uv run python -m demos.demo1_schema_evolution` | One demo, producing its artefacts |
+| `uv run python -m ingest.run --batch 2025-12-12` | Ingest one frozen snapshot |
 | `docker compose up -d seaweedfs` | Local S3 on `:8333` |
-| `python -m pytest -q` | Full test suite |
-| `python -m pytest tests/test_capabilities.py -q` | The Gate 0 matrix |
-| `python -m demos.demo1_schema_evolution` | One demo, producing its artefacts |
-| `python -m ingest.run --batch 2025-12-12` | Ingest one frozen snapshot |
-| `duckdb -c "LOAD delta; SELECT * FROM delta_scan('lake/gold/…');"` | Read gold from the CLI |
+| `uv run duckdb -c "LOAD delta; SELECT * FROM delta_scan('lake/gold/…');"` | Read gold from the CLI |
 
 Rules:
 
