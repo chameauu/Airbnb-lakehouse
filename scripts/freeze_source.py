@@ -65,7 +65,10 @@ def download(url: str, dest: Path) -> None:
             out.write(chunk)
             done += len(chunk)
     tmp.replace(dest)
-    print(f"    {done/1e6:.1f} MB in {time.time()-started:.1f}s (server said {total/1e6:.1f} MB)")
+    print(
+        f"    {done / 1e6:.1f} MB in {time.time() - started:.1f}s "
+        f"(server said {total / 1e6:.1f} MB)"
+    )
 
 
 def main() -> int:
@@ -100,12 +103,13 @@ def main() -> int:
                 "sha256": sha256_of(dest),
             }
             write_manifest(manifest)
-            print(f"[ok]    {snap}/{name} {manifest[key]['bytes']} B sha256={manifest[key]['sha256'][:16]}…")
+            digest = manifest[key]["sha256"][:16]
+            print(f"[ok]    {snap}/{name} {manifest[key]['bytes']} B sha256={digest}…")
 
     write_manifest(manifest)
     print(f"\nmanifest: {MANIFEST} ({len(manifest)} entries)")
     for (snap, name), row in sorted(manifest.items()):
-        print(f"  {snap}  {name:16}  {int(row['bytes'])/1e6:8.1f} MB  {row['sha256'][:12]}")
+        print(f"  {snap}  {name:16}  {int(row['bytes']) / 1e6:8.1f} MB  {row['sha256'][:12]}")
     return 1 if failures else 0
 
 

@@ -15,7 +15,6 @@ import argparse
 import csv
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 import duckdb
@@ -58,7 +57,8 @@ def read_raw(path: Path, batch_id: str, sha256: str) -> pa.Table:
     """Read the gz CSV with every column a string. No inference, no casting."""
     con = duckdb.connect()
     table = con.sql(
-        f"SELECT * FROM read_csv('{path.as_posix()}', header=true, all_varchar=true, sample_size=-1)"
+        f"SELECT * FROM read_csv('{path.as_posix()}'"
+        ", header=true, all_varchar=true, sample_size=-1)"
     ).to_arrow_table()
     con.close()
 
@@ -132,7 +132,11 @@ def main() -> int:
         return 1 if failures else 0
 
     print(f"\nbronze version {dt.version()}, files {len(dt.file_uris())}")
-    counts = dt.to_pyarrow_table(columns=["_batch_id"]).group_by("_batch_id").aggregate([([], "count_all")])
+    counts = (
+        dt.to_pyarrow_table(columns=["_batch_id"])
+        .group_by("_batch_id")
+        .aggregate([([], "count_all")])
+    )
     print(counts.to_pydict())
     return 1 if failures else 0
 

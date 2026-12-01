@@ -186,7 +186,8 @@ SeaweedFS needs path-style addressing. The working set is exactly:
 
 ```python
 STORAGE = {
-    "AWS_ACCESS_KEY_ID": ..., "AWS_SECRET_ACCESS_KEY": ...,
+    "AWS_ACCESS_KEY_ID": ...,
+    "AWS_SECRET_ACCESS_KEY": ...,
     "AWS_REGION": "us-east-1",
     "AWS_ENDPOINT_URL": "http://localhost:8333",
     "AWS_ALLOW_HTTP": "true",

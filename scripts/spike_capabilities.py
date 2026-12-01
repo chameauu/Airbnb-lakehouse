@@ -57,7 +57,11 @@ try:
     n = dt.to_pyarrow_table().num_rows
     record("delta-rs write+read on SeaweedFS", n == 1, f"{n} row(s), version {dt.version()}")
 except Exception:
-    record("delta-rs write+read on SeaweedFS", False, traceback.format_exc(limit=2).strip().splitlines()[-1])
+    record(
+        "delta-rs write+read on SeaweedFS",
+        False,
+        traceback.format_exc(limit=2).strip().splitlines()[-1],
+    )
 
 # ------------------------------------------------- 2. constraint enforcement
 try:
@@ -80,7 +84,11 @@ try:
         detail = f"raised {type(exc).__name__}; version {version_before} -> {version_after}"
         record("add_constraint rejects violating write", version_after == version_before, detail)
 except Exception:
-    record("add_constraint rejects violating write", False, traceback.format_exc(limit=2).strip().splitlines()[-1])
+    record(
+        "add_constraint rejects violating write",
+        False,
+        traceback.format_exc(limit=2).strip().splitlines()[-1],
+    )
 
 # ------------------------------------------------------- 3. z_order signature
 try:
@@ -99,7 +107,11 @@ try:
     total = con.execute("SELECT count(*) FROM probe").fetchone()[0]
     record("DuckDB reads the Delta table via Arrow", total >= 1, f"{total} row(s)")
 except Exception:
-    record("DuckDB reads the Delta table via Arrow", False, traceback.format_exc(limit=2).strip().splitlines()[-1])
+    record(
+        "DuckDB reads the Delta table via Arrow",
+        False,
+        traceback.format_exc(limit=2).strip().splitlines()[-1],
+    )
 
 # ------------------------------------------------------------------- summary
 print("\n--- Gate 0 matrix ---")
