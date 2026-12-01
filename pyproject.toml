@@ -27,6 +27,10 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The repo root must be importable: `pytest` (the console script) does not add the
+# working directory to sys.path, only `python -m pytest` does. Without this, any
+# invocation other than `python -m pytest` fails to import the `ingest` package.
+pythonpath = ["."]
 addopts = "-q"
 markers = [
     "integration: needs a running SeaweedFS on localhost:8333",
