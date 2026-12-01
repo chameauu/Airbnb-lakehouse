@@ -256,6 +256,42 @@ Rules:
 - A gate passes from a **clean state**, not a warm shell.
 - No skipped tests or weakened assertions to make a build pass.
 
+### 8.1 Council check after every step
+
+Tests prove the code runs; they do not prove we built the right thing. After each completed
+step — bronze, silver, gold, each demo, governance, each deliverable — run an LLM Council review
+of that step before starting the next one.
+
+The procedure, per step:
+
+1. **Write a status brief** to `/tmp/opencode/council/status.md`: what the assignment requires for
+   this step (quoted, not paraphrased), what was actually built, the measured numbers, and what
+   does **not** exist yet. Include the command and output that prove each claim. Never describe
+   intent as if it were a result.
+2. **Convene five advisors** with the fixed lenses — Contrarian (what will fail or is hollow),
+   First Principles (are we solving the right problem), Expansionist (what upside is unexploited),
+   Outsider (what a stranger cannot understand), Executor (what is the build order). Point each at
+   the status file and ask whether the step actually satisfies what it claims.
+3. **Peer review** the five, anonymised A–E with a randomised mapping, using the three questions:
+   strongest, biggest blind spot, what all five missed.
+4. **Chairman synthesis** with exactly: `## Where the Council Agrees`, `## Where the Council
+   Clashes`, `## The Recommendation`, `## The One Thing to Do First`. The chairman resolves genuine
+   disagreements rather than averaging them.
+5. **Act on the verdict in the same session**, then record it: append the outcome to
+   `notes/<date>-<step>.md` with the verdict quoted and what changed as a result.
+
+Rules:
+
+- A step is not "done" until the council has reviewed it and its findings are either fixed or
+  recorded as accepted with a reason.
+- Distrust a review that finds nothing. The previous two rounds each found at least one hollow
+  claim — a "complete" layer that was missing 93% of its volume, and an interpretation that
+  contradicted its own chart. Expect the same.
+- Write the status brief from artefacts, never from memory. If a number is in the brief, a command
+  produced it.
+- Keep the council prompt in English and the artefacts under `docss/` or `/tmp`; never cite them in
+  shipped documentation (§16).
+
 ---
 
 ## 9. Data and recovery
