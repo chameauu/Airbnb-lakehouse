@@ -1,0 +1,10 @@
+DEMO 3 — erasure register (append-only)
+subject_key        7e840acf4e837d062d30b3152f6da816725384564955463cfc0b9254c1dd4a0b
+erased_at          2026-12-01T22:47:59.692526+00:00
+table_name         reviews
+rows_removed       2
+files_purged       7
+request_reference  DEMO-ERASURE-001
+
+the register is itself personal data, so the identifier is stored as a hash and
+the name is never written here

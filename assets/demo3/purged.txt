@@ -1,0 +1,9 @@
+DEMO 3 — VACUUM
+files planned      7
+files removed      7
+retention_hours=0, dry_run=False, enforce_retention_duration=False
+both defaults had to be overridden: dry_run defaults to True and would delete
+nothing, and enforce_retention_duration defaults to True and refuses under 7 days
+
+re-reading version 12: FileNotFoundError: Object at location scratch/demo3_reviews/part-00000-8346e21e-6b16-405c-ac4d-f469fce5951c-c000.snappy.parquet not found
+the history that held the person is gone, which is what makes the erasure real
