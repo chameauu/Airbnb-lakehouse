@@ -1,0 +1,28 @@
+AFTER — bronze/listings at version 3
+
+columns   : 94
+added     : 5
+
+columns that appeared:
+  + price_quote_checkin_date
+  + price_quote_checkout_date
+  + price_quote_total_price
+  + price_quote_price_per_night
+  + price_quote_raw
+
+Why NULL and not 0 for the earlier batches:
+  price_quote_price_per_night did not exist before 2026-03. A NULL means
+  'this measurement was not collected'. A 0 would mean 'the measured price
+  was zero euros', which is a different and false claim. avg() ignores NULL
+  and would happily include a 0, dragging every mean down.
+
+measured per batch:
+  batch        rows   filled    nulls   literal zeros
+  2025-12-12   10835        0    10835        0
+  2026-03-19    6503     5587      916        0
+  2026-06-15   10369     6377     3992        0
+  2026-09-16   10612     6033     4579        0
+
+Reading: the pre-change batch is 100% NULL and 0% zero. That is the
+difference between an absent measurement and a zero value, and it is the
+reason bronze keeps every column as text instead of casting on ingest.

@@ -1,0 +1,38 @@
+TRANSACTION LOG — s3://lakehouse/bronze/listings
+
+Versions are the table's own clock. Each entry below is one commit.
+
+version 0
+  operation    : WRITE
+  timestamp    : 2026-12-01 21:50:54 UTC
+  mode         : Append
+  partitionBy  : ["_batch_id"]
+
+version 1
+  operation    : WRITE
+  timestamp    : 2026-12-01 21:51:30 UTC
+  mode         : Append
+  partitionBy  : ["_batch_id"]
+
+version 2
+  operation    : WRITE
+  timestamp    : 2026-12-01 21:51:31 UTC
+  mode         : Append
+  partitionBy  : ["_batch_id"]
+
+version 3
+  operation    : WRITE
+  timestamp    : 2026-12-01 21:54:17 UTC
+  mode         : Append
+  partitionBy  : ["_batch_id"]
+
+What the log proves:
+  - four appends produced four versions, one per quarterly snapshot;
+  - each commit is self-describing, so the pipeline's own history is the lineage;
+  - the row counts below are recoverable from the log alone, without rereading data.
+
+rows per batch, read from the current table:
+  2025-12-12   10835
+  2026-03-19    6503
+  2026-06-15   10369
+  2026-09-16   10612

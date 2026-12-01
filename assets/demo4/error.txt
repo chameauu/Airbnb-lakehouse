@@ -1,0 +1,8 @@
+DeltaError: Generic DeltaTable error: External error: Invalid data found: 1 rows failed validation check.
+Preview of invalid data:
+
++------------+-----------+
+| listing_id | price_eur |
++------------+-----------+
+| 1          | -5        |
++------------+-----------+

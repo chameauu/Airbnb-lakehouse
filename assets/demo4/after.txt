@@ -1,0 +1,7 @@
+AFTER the violating write
+  table state : version=9 rows=4
+  unchanged   : True
+
+Reading: the violating batch carried price_eur = -5. delta-rs raised before
+committing, so the table stayed at the same version and the same row count.
+That is atomicity, not a warning: nothing was written.
