@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Secrets / local config
+.env
+.env.*
+
+# Data (never commit the snapshots)
+data/
+raw/
+*.csv.gz
+*.parquet
+*.delta/
+.seaweedfs/
+
+# Delta / logs
+*.log
+logs/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
