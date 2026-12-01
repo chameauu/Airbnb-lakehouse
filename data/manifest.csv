@@ -1,0 +1,9 @@
+snapshot,file,url,retrieved_at,bytes,sha256
+2025-12-12,listings.csv.gz,https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2025-12-12/data/listings.csv.gz,2026-12-01T21:45:38Z,5423555,77a69068a7ded42bbb6a5a856e5ef9ffe807b31a5aabe92a9172838938326aa0
+2025-12-12,reviews.csv.gz,https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2025-12-12/data/reviews.csv.gz,2026-12-01T21:47:52Z,63834411,f745f0c6f02acfb4455de5c2afa892f38de140320e2b56b7de23627b3d1afca4
+2026-03-19,listings.csv.gz,https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2026-03-19/data/listings.csv.gz,2026-12-01T21:47:58Z,3733403,fad074e51a3434226d4399c6e8b6369ba002aac89c01372a17b9f533698b8fe7
+2026-03-19,reviews.csv.gz,https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2026-03-19/data/reviews.csv.gz,2026-12-01T21:49:21Z,53349311,937831fcdd0de5aee44131296b30c643cad6a6887d0615d0a0db84417b046048
+2026-06-15,listings.csv.gz,https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2026-06-15/data/listings.csv.gz,2026-12-01T21:49:27Z,5759896,e67b01d8b46e04f8ea85cd401dc6deeadef3b482fccf39e0388020d63c394062
+2026-06-15,reviews.csv.gz,https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2026-06-15/data/reviews.csv.gz,2026-12-01T21:51:07Z,66560014,c33cbcc3df12c6fa0bd2940cfddddc7daf75a0de4128070a2621458f2d021aa2
+2026-09-16,listings.csv.gz,https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2026-09-16/data/listings.csv.gz,2026-12-01T21:51:18Z,5865252,6ea5cc10880db73c1a4988561a204766c8471a643d797ab041e183e5de053b11
+2026-09-16,reviews.csv.gz,https://data.insideairbnb.com/the-netherlands/north-holland/amsterdam/2026-09-16/data/reviews.csv.gz,2026-12-01T21:52:39Z,70522283,458a5fb9e44dcbed6c7e7a07930dd4096429c24968d189222fe9a09ae812d094

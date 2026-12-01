@@ -9,8 +9,8 @@ venv/
 .env
 .env.*
 
-# Data (never commit the snapshots)
-data/
+# Data (never commit the snapshots; the manifest is evidence and IS tracked)
+data/frozen/
 raw/
 *.csv.gz
 *.parquet
@@ -28,4 +28,3 @@ logs/
 
 # Working records (plans, council transcripts, templates) — never shipped
 docss/
-notes
