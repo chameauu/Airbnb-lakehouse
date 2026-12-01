@@ -1,3 +1,3 @@
 BEFORE the violating write
-  table state : version=9 rows=4
+  table state : version=11 rows=4
   constraints : {'delta.constraints.price_non_negative': 'price_eur >= 0'}

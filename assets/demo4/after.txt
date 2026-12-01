@@ -1,5 +1,5 @@
 AFTER the violating write
-  table state : version=9 rows=4
+  table state : version=11 rows=4
   unchanged   : True
 
 Reading: the violating batch carried price_eur = -5. delta-rs raised before

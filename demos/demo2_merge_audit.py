@@ -82,9 +82,15 @@ def main() -> int:
             SELECT listing_id FROM demo2
             WHERE price IS NOT NULL AND neighbourhood IS NOT NULL
             ORDER BY listing_id LIMIT 5
+        ),
+        updated AS (
+            SELECT d.* REPLACE (CAST(d.price * 1.10 AS DECIMAL(12,2)) AS price)
+            FROM demo2 d JOIN picks p USING (listing_id)
+        ),
+        inserted AS (
+            SELECT u.* REPLACE (u.listing_id || '-CORRECTED' AS listing_id) FROM updated u LIMIT 1
         )
-        SELECT d.* REPLACE (CAST(d.price * 1.10 AS DECIMAL(12,2)) AS price)
-        FROM demo2 d JOIN picks p USING (listing_id)
+        SELECT * FROM updated UNION ALL SELECT * FROM inserted
         """
     ).to_arrow_table()
     picked_total = con.sql(
@@ -98,6 +104,12 @@ def main() -> int:
         """
     ).fetchall()[0][0]
     con.unregister("demo2")
+
+    # Expected change: the five updated rows plus the one inserted row, minus what the
+    # five originals were worth. Computed from the correction set itself, so it is an
+    # independent check rather than a restatement of the result.
+    correction_total = sum(float(v) for v in corrections.column("price").to_pylist())
+    expected = correction_total - float(picked_total)
 
     merge = (
         DeltaTable(SCRATCH, storage_options=STORAGE)
@@ -140,7 +152,7 @@ def main() -> int:
         f"priced         {after[1]}",
         f"median price   {after[2]} EUR",
         f"total asking   {after[3]} EUR",
-        f"delta total    {delta:+.2f} EUR (expected {float(picked_total) * 0.10:+.2f})",
+        f"delta total    {delta:+.2f} EUR (expected {expected:+.2f})",
         f"median         unchanged at {after[2]} EUR — five rows in 5,583 cannot move a "
         f"median, which is exactly why the total is the right indicator here",
         "",
@@ -158,13 +170,16 @@ def main() -> int:
 
     con.close()
 
-    expected = float(picked_total) * 0.10
     ok = (
-        after[0] == before[0]
+        after[0] == before[0] + 1  # the inserted row
         and abs(delta - expected) < 0.05
+        and merge.get("num_target_rows_inserted", 0) == 1
+        and merge.get("num_target_rows_updated", 0) == 5
         and float(historical[3]) == float(before[3])
     )
-    print(f"\natomic and auditable: {ok}")
+    inserted = merge.get("num_target_rows_inserted", 0)
+    print(f"\ninserted {inserted}, updated {merge.get('num_target_rows_updated', 0)}")
+    print(f"atomic and auditable: {ok}")
     return 0 if ok else 1
 
 

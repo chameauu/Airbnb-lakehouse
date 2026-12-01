@@ -26,6 +26,7 @@ SOURCE = "s3://lakehouse/bronze/reviews"
 BATCH = "2025-12-12"
 COMPACT_URI = "s3://lakehouse/scratch/demo6_compact"
 ZORDER_URI = "s3://lakehouse/scratch/demo6_zorder"
+CONTROL_URI = "s3://lakehouse/scratch/demo6_control"
 OUT = Path("assets/demo6")
 
 STORAGE = {
@@ -129,45 +130,60 @@ def main() -> int:
         f"optimize       {compact}",
     ]
 
-    # --- Z-order: deliberately mis-clustered, then clustered --------------------------------
+    # --- Z-order: controlled comparison ----------------------------------------------------
+    # Two arms, identical in everything except the final z_order call. Each is written with
+    # the same small target_file_size and then compacted to the same target, so the only
+    # difference is clustering. Comparing a many-small-file table against a clustered one
+    # would measure compaction, not clustering.
     shuffled = con.sql(
         f"""
         SELECT * FROM src WHERE _batch_id = '{BATCH}'
         ORDER BY md5(listing_id || id)
         """
     ).to_arrow_table()
-    write_deltalake(
-        ZORDER_URI,
-        shuffled,
-        mode="overwrite",
-        schema_mode="overwrite",
-        target_file_size=2_000_000,
-        storage_options=STORAGE,
-    )
-    zt_files_before, zt_bytes = file_stats(ZORDER_URI)
-    cover_before, _ = files_covering(ZORDER_URI, "listing_id", target)
-    t_before, matched = scan_seconds(ZORDER_URI, predicate)
 
-    dt = DeltaTable(ZORDER_URI, storage_options=STORAGE)
-    zres = dt.optimize.z_order(["listing_id"], target_size=32 * 1024 * 1024)
+    for uri in (CONTROL_URI, ZORDER_URI):
+        write_deltalake(
+            uri,
+            shuffled,
+            mode="overwrite",
+            schema_mode="overwrite",
+            target_file_size=2_000_000,
+            storage_options=STORAGE,
+        )
+        DeltaTable(uri, storage_options=STORAGE).optimize.compact(target_size=32 * 1024 * 1024)
+
+    control_files, control_bytes = file_stats(CONTROL_URI)
+    cover_control, _ = files_covering(CONTROL_URI, "listing_id", target)
+    t_control, matched = scan_seconds(CONTROL_URI, predicate)
+
+    zres = DeltaTable(ZORDER_URI, storage_options=STORAGE).optimize.z_order(
+        ["listing_id"], target_size=32 * 1024 * 1024
+    )
     zt_files_after, zt_bytes_after = file_stats(ZORDER_URI)
     cover_after, _ = files_covering(ZORDER_URI, "listing_id", target)
     t_after, matched_after = scan_seconds(ZORDER_URI, predicate)
 
-    speedup = t_before / t_after if t_after else 0.0
+    speedup = t_control / t_after if t_after else 0.0
     zorder_lines = [
-        "DEMO 6b — Z-order on a deliberately mis-clustered table",
-        f"table          {ZORDER_URI}",
-        f"filter         listing_id = {target}",
-        f"matching rows  {matched}",
-        f"files before   {zt_files_before}  ({zt_bytes:,} bytes)",
-        f"files after    {zt_files_after}  ({zt_bytes_after:,} bytes)",
-        f"files covering the filter, before  {cover_before} of {zt_files_before}",
-        f"files covering the filter, after   {cover_after} of {zt_files_after}",
-        f"scan before    {t_before * 1000:.1f} ms (median of 3)",
-        f"scan after     {t_after * 1000:.1f} ms (median of 3)",
-        f"speed-up       {speedup:.2f}x",
-        f"z_order        {zres}",
+        "DEMO 6b — Z-order against a compaction-only control",
+        f"filter            listing_id = {target}",
+        f"matching rows     {matched}",
+        "",
+        f"control  {CONTROL_URI}",
+        f"  files           {control_files}  ({control_bytes:,} bytes)",
+        f"  files covering  {cover_control} of {control_files}",
+        f"  scan            {t_control * 1000:.1f} ms (median of 3)",
+        "",
+        f"z-ordered {ZORDER_URI}",
+        f"  files           {zt_files_after}  ({zt_bytes_after:,} bytes)",
+        f"  files covering  {cover_after} of {zt_files_after}",
+        f"  scan            {t_after * 1000:.1f} ms (median of 3)",
+        f"  z_order         {zres}",
+        "",
+        f"speed-up          {speedup:.2f}x",
+        "both arms were written and compacted identically; only the clustering differs,",
+        "so the difference in files covering the filter is attributable to z_order alone",
     ]
 
     for name, lines in (
@@ -182,10 +198,11 @@ def main() -> int:
 
     con.close()
 
-    ok = files_after < files_before and matched == matched_after
+    ok = files_after < files_before and matched == matched_after and cover_after < cover_control
     print(
         f"\ncompaction reduced files: {files_after < files_before}; "
-        f"rows stable: {matched == matched_after}"
+        f"rows stable: {matched == matched_after}; "
+        f"clustering narrowed the filter: {cover_after < cover_control}"
     )
     return 0 if ok else 1
 

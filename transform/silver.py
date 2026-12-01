@@ -5,9 +5,9 @@ Bronze keeps every value as text on purpose. Silver is the only place a cast hap
 Two different questions are answered by two different tables, because they are not the
 same question:
 
-* **Validity** — is this row well formed? A row with no `id` or impossible coordinates
-  cannot be trusted at all, so it leaves the clean table and goes to quarantine with
-  the rule it broke.
+* **Validity** — is this row well formed? A row with no `id`, impossible coordinates or
+  no `minimum_nights` cannot be trusted at all, so it leaves the clean table and goes to
+  quarantine with the rule it broke.
 * **Usability for pricing** — a row can be perfectly valid and still carry no price.
   Inside Airbnb withholds `price` for many Amsterdam listings (all of the 2025-12
   snapshot). Those rows are not errors and must not sit in a quarantine table, which
@@ -56,7 +56,7 @@ CASE
                                                             THEN 'coordinates_out_of_range'
     WHEN room_type IS NULL OR trim(room_type) = ''          THEN 'room_type_missing'
     WHEN TRY_CAST(minimum_nights AS INTEGER) IS NULL
-      OR TRY_CAST(minimum_nights AS INTEGER) < 1            THEN 'minimum_nights_not_positive'
+      OR TRY_CAST(minimum_nights AS INTEGER) < 1            THEN 'minimum_nights_missing'
 END
 """
 
