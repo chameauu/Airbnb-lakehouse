@@ -215,6 +215,9 @@ overridden deliberately, and the call must be visible in the script.
 
 ### 7.4 DuckDB
 
+- **Arrow export is `con.sql(query).to_arrow_table()`.** In DuckDB 2.0.0 `con.arrow()` and
+  `con.fetch_arrow_table()` do not exist. Use `con.sql(...)`, not `.execute(...)`, or you get a
+  UserWarning about an extra full copy of the rows.
 - `SET TimeZone = 'UTC'` before exporting Arrow, or timestamps shift.
 - Do not push string filters into a pyarrow dataset via DuckDB — `string_view` versus `string`
   comparison fails. Filter after materialising.
