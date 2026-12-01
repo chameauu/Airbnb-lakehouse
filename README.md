@@ -28,14 +28,15 @@ does not mutate the tables.
 data/frozen/<snapshot>/   raw .csv.gz, downloaded once, sha256-recorded
         │
         ▼
-   bronze/                every column VARCHAR, partitioned by _batch_id
-        │                 one partition per snapshot; the schema difference between
+   bronze/listings        every column VARCHAR, partitioned by _batch_id
+   bronze/reviews         one partition per snapshot; the schema difference between
         │                 snapshots stays visible
         ▼
-   silver/                typed, deduplicated, quarantined
+   silver/listings        typed, deduplicated, quarantined
+   silver/listing_prices  the subset a price analysis may legitimately use
         │
         ▼
-   gold/                  aggregates, one per business question
+   gold/*                 aggregates, one per business question
 ```
 
 Bronze is deliberately untransformed. Casting happens once, in silver, so the raw evidence of a
@@ -46,7 +47,7 @@ schema change is never destroyed.
 - Docker (for SeaweedFS)
 - Python 3.11, 3.12 or 3.13
 - [`uv`](https://docs.astral.sh/uv/)
-- ~2 GB of free disk for the environment, plus ~300 MB for the raw snapshots
+- ~2 GB of free disk for the environment, plus ~274 MB for the raw snapshots
 
 ## Quickstart
 
@@ -64,8 +65,15 @@ uv run python scripts/spike_capabilities.py     # exits non-zero on failure
 # 4. download and hash the source snapshots
 uv run python scripts/freeze_source.py          # writes data/manifest.csv
 
-# 5. load bronze, one partition per snapshot
+# 5. build the layers, in order
 uv run python -m ingest.bronze
+uv run python -m ingest.bronze_reviews
+uv run python -m transform.silver
+uv run python -m transform.gold
+
+# 6. run the analyses and the demonstrations
+uv run python -m analysis.scenarios
+uv run python -m demos.demo1_schema_evolution
 ```
 
 ## Data
@@ -74,12 +82,12 @@ Inside Airbnb publishes quarterly snapshots of the Airbnb listing population per
 repository is configured for **Amsterdam**, four snapshots, `listings.csv.gz` and
 `reviews.csv.gz`:
 
-| Snapshot | `listings.csv.gz` columns | Compressed bytes |
-|---|---|---|
-| 2025-12-12 | 85 | 5,423,555 |
-| 2026-03-19 | 90 | 3,733,403 |
-| 2026-06-15 | 90 | 5,759,896 |
-| 2026-09-16 | 90 | 5,865,252 |
+| Snapshot | `listings.csv.gz` columns | Listings rows | Reviews rows |
+|---|---|---|---|
+| 2025-12-12 | 85 | 10,835 | 518,585 |
+| 2026-03-19 | 90 | 6,503 | 443,266 |
+| 2026-06-15 | 90 | 10,369 | 545,162 |
+| 2026-09-16 | 90 | 10,612 | 571,927 |
 
 The 2026-03 release added five columns —
 `price_quote_checkin_date`, `price_quote_checkout_date`, `price_quote_total_price`,
@@ -90,6 +98,60 @@ snapshot date. Inside Airbnb keeps a rolling twelve-month window; older snapshot
 must be obtained by request. `data/manifest.csv` records the URL, retrieval time, byte count and
 sha256 of every file, so a frozen set can be proven identical later.
 
+### What the data actually contains
+
+Two properties of this source shape every analysis, and both are worth knowing before querying:
+
+- **Price coverage moves, and once it is absent entirely.** The 2025-12-12 snapshot carries no
+  prices at all; later snapshots price 86%, 61% and 56% of listings. A median price is therefore a
+  median **of the priced subset**, not of Amsterdam. Every price aggregate here carries `listings`,
+  `priced` and `priced_share` columns for exactly that reason.
+- **Most listings are never available.** Between 35% and 41% of listings have
+  `availability_365 = 0`; the March snapshot is an exception at 7.5%, which is a collection
+  artefact rather than a market event.
+
+## Layers
+
+| Table | Rows | What it is |
+|---|---|---|
+| `bronze/listings` | 38,319 | every source column as text, plus `_source_file`, `_source_sha256`, `_ingested_at`, `_batch_id` |
+| `bronze/reviews` | 2,078,940 | review rows, same convention; the largest table in the lake |
+| `silver/listings` | 38,043 | typed, deduplicated on `(listing_id, _batch_id)`, five validity rules applied |
+| `silver/listings_quarantine` | 276 | rejected rows **with the rule they broke** (0.72%) |
+| `silver/listing_prices` | 17,736 | valid rows carrying a parseable price |
+| `silver/listing_prices_excluded` | 20,307 | valid rows with no price, with `_exclusion_reason` |
+| `gold/price_by_neighbourhood` | 88 | median and quartiles per neighbourhood per snapshot |
+| `gold/host_concentration` | 4 | listings per host, share held by hosts with ten or more |
+| `gold/availability_pressure` | 88 | available days per neighbourhood per snapshot |
+| `gold/license_compliance` | 88 | share of listings carrying a municipal registration number |
+| `gold/review_velocity` | 16 | reviews per listing and never-reviewed share by room type |
+
+Quarantine means *invalid*. A row that is well formed but carries no price is not an error — it is
+a coverage fact, which is why it lives in its own table rather than inflating the rejection rate.
+
+## Analyses
+
+`analysis/scenarios.py` writes, per scenario, the question, the exact SQL, a CSV result and a short
+interpretation that names one limitation. Results land in `analysis/out/`.
+
+| Scenario | What it answers |
+|---|---|
+| `q1_professionalisation` | do hosts with ten or more listings control the market? (2.6–3.6% of stock; ~1.15 listings per host) |
+| `q2_price_coverage_and_median` | median asking price per neighbourhood, and over what fraction of listings it is computed |
+| `q3_supply_pressure` | how much listed inventory is never available, and whether that moves |
+
+## Demonstrations
+
+Each demonstration is a runnable module under `demos/` that writes its evidence to
+`assets/<name>/{before,after}.txt`, so a reviewer can inspect the result without running anything.
+
+| Module | What it shows |
+|---|---|
+| `demos.demo1_schema_evolution` | reads the table's own history: v0 has 89 columns, v3 has 94. Measures the NULL question instead of asserting it — the pre-change batch is 100% NULL and 0% zero |
+| `demos.demo2_merge_audit` | a five-listing correction merged on `(listing_id, _batch_id)`: 5 updated, 0 inserted, version 1 → 2, total asking +161.88 EUR against an expected +161.88, and v1 still returns the pre-correction figure |
+| `demos.demo4_constraint_atomicity` | adds a CHECK constraint, attempts a write carrying `price_eur = -5`, records the rejection and that version and row count are unchanged |
+| `demos.demo5_transaction_history` | renders the transaction log with human timestamps, operation parameters and per-commit metrics |
+
 ## Commands
 
 | Command | Purpose |
@@ -98,8 +160,14 @@ sha256 of every file, so a frozen set can be proven identical later.
 | `uv sync --frozen` | Rebuild the environment from the lockfile |
 | `uv run python scripts/spike_capabilities.py` | Capability check: write/read, constraint rejection, Z-order availability, DuckDB read |
 | `uv run python scripts/freeze_source.py` | Download snapshots and update `data/manifest.csv` |
-| `uv run python -m ingest.bronze` | Load every frozen snapshot not already in bronze |
+| `uv run python -m ingest.bronze` | Load every frozen listing snapshot not already in bronze |
 | `uv run python -m ingest.bronze --batch 2025-12-12` | Load one snapshot |
+| `uv run python -m ingest.bronze_reviews` | Load every frozen review snapshot not already in bronze |
+| `uv run python -m transform.silver` | Cast, deduplicate and quarantine |
+| `uv run python -m transform.gold` | Rebuild the aggregates |
+| `uv run python -m analysis.scenarios` | Run every analysis and write SQL + CSV + interpretation |
+| `uv run pytest -m "not integration"` | Unit tests, no Docker required |
+| `uv run pytest -m integration` | Integration tests against a live SeaweedFS |
 
 ## What this guarantees
 
@@ -124,6 +192,8 @@ sha256 of every file, so a frozen set can be proven identical later.
 - **Eight-gigabyte working set.** `reviews.csv.gz` is large; read it through DuckDB, never pandas.
 - **Time travel and deletion are in tension.** The vacuum that makes a deletion permanent also
   destroys the history you may want to query. Choose per table.
+- **Price is not uniformly present.** Analyses over price describe the priced subset; the
+  `priced_share` column is there to keep that visible.
 - **Inside Airbnb is a third-party scrape.** It reflects what the site showed at scrape time, not
   a platform export.
 
