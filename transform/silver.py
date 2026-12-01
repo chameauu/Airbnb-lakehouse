@@ -10,8 +10,9 @@ same question:
   the rule it broke.
 * **Usability for pricing** — a row can be perfectly valid and still carry no price.
   Inside Airbnb withholds `price` for many Amsterdam listings (all of the 2025-12
-  snapshot). Those rows are not errors; they are simply outside the price analysis,
-  so they are separated with the reason recorded instead of being called invalid.
+  snapshot). Those rows are not errors and must not sit in a quarantine table, which
+  would corrupt the rejection rate: they go to `listing_prices_excluded` with an
+  `_exclusion_reason`, and the validity rate stays honest at 0.72%.
 
 Run: uv run python -m transform.silver
 """
@@ -27,7 +28,7 @@ BRONZE = "s3://lakehouse/bronze/listings"
 SILVER = "s3://lakehouse/silver/listings"
 QUARANTINE = "s3://lakehouse/silver/listings_quarantine"
 PRICES = "s3://lakehouse/silver/listing_prices"
-PRICES_QUARANTINE = "s3://lakehouse/silver/listing_prices_quarantine"
+PRICES_EXCLUDED = "s3://lakehouse/silver/listing_prices_excluded"
 
 STORAGE = {
     "AWS_ACCESS_KEY_ID": "any",
@@ -75,7 +76,8 @@ typed AS (
         TRY_CAST(beds AS INTEGER)                            AS beds,
         TRY_CAST(latitude AS DOUBLE)                        AS latitude,
         TRY_CAST(longitude AS DOUBLE)                       AS longitude,
-        NULLIF(trim(neighbourhood), '')                     AS neighbourhood,
+        NULLIF(trim(neighbourhood_cleansed), '')            AS neighbourhood,
+        NULLIF(trim(neighbourhood_group_cleansed), '')      AS district,
         NULLIF(trim(property_type), '')                     AS property_type,
         TRY_CAST(minimum_nights AS INTEGER)                 AS minimum_nights,
         TRY_CAST(availability_365 AS INTEGER)               AS availability_365,
@@ -123,7 +125,7 @@ def main() -> int:
     unpriced = build(
         con,
         """SELECT listing_id, _batch_id, snapshot_date, room_type, neighbourhood,
-                  'price_missing' AS _rule
+                  'price_missing' AS _exclusion_reason
            FROM s WHERE _rule IS NULL AND price IS NULL""",
     )
 
@@ -141,7 +143,7 @@ def main() -> int:
         (SILVER, clean),
         (QUARANTINE, invalid),
         (PRICES, priced),
-        (PRICES_QUARANTINE, unpriced),
+        (PRICES_EXCLUDED, unpriced),
     ):
         write_deltalake(
             uri, table, mode="overwrite", schema_mode="overwrite", storage_options=STORAGE
@@ -154,7 +156,7 @@ def main() -> int:
     print(f"\nsilver          {clean.num_rows} rows, {clean.num_columns} columns")
     print(f"quarantine      {invalid.num_rows} rows — validity rejection {invalid_rate:.2f}%")
     print(f"listing_prices  {priced.num_rows} rows")
-    print(f"price quarantine {unpriced.num_rows} rows — unusable for pricing {unpriced_rate:.2f}%")
+    print(f"price excluded    {unpriced.num_rows} rows — unusable for pricing {unpriced_rate:.2f}%")
 
     if invalid_rate > 5:
         print("WARNING: validity rejection above 5% — inspect the rules", file=sys.stderr)
