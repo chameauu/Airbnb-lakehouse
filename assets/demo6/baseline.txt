@@ -1,0 +1,5 @@
+DEMO 6a — many small files
+table          s3://lakehouse/scratch/demo6_compact
+rows           518585
+files          132
+bytes          100,378,779

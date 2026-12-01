@@ -1,0 +1,12 @@
+DEMO 6b — Z-order on a deliberately mis-clustered table
+table          s3://lakehouse/scratch/demo6_zorder
+filter         listing_id = 50383849
+matching rows  5314
+files before   58  (105,285,722 bytes)
+files after    2  (56,601,458 bytes)
+files covering the filter, before  58 of 58
+files covering the filter, after   1 of 2
+scan before    73.0 ms (median of 3)
+scan after     19.5 ms (median of 3)
+speed-up       3.74x
+z_order        {'numFilesAdded': 2, 'numFilesRemoved': 58, 'filesAdded': '{"avg":28300729.0,"max":32660466,"min":23940992,"totalFiles":2,"totalSize":56601458}', 'filesRemoved': '{"avg":1815271.0689655172,"max":1904882,"min":1133119,"totalFiles":58,"totalSize":105285722}', 'partitionsOptimized': 1, 'numBatches': 64, 'totalConsideredFiles': 58, 'totalFilesSkipped': 0, 'preserveInsertionOrder': False, 'plannerStrategy': 'zOrder', 'preservedStableOrder': False, 'maxBinSpanFiles': 58}
