@@ -1,0 +1,5 @@
+batch_id,evaluated,id_missing,price_unparseable,price_negative,coordinates_out_of_range,room_type_missing,minimum_nights_missing
+2025-12-12,10835,0,0,0,0,0,0
+2026-03-19,6503,0,0,0,0,0,5
+2026-06-15,10369,0,0,0,0,0,3
+2026-09-16,10612,0,0,0,0,0,268

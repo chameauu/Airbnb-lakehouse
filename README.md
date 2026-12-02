@@ -121,7 +121,7 @@ Two properties of this source shape every analysis, and both are worth knowing b
 |---|---|---|
 | `bronze/listings` | 38,319 | every source column as text, plus `_source_file`, `_source_sha256`, `_ingested_at`, `_batch_id` |
 | `bronze/reviews` | 2,078,940 | review rows, same convention; the largest table in the lake |
-| `silver/listings` | 38,043 | typed, deduplicated on `(listing_id, _batch_id)`, five validity rules applied, plus `price_per_person`, `is_professional_host`, `has_license` |
+| `silver/listings` | 38,043 | typed, deduplicated on `(listing_id, _batch_id)`, six validity predicates applied, plus `price_per_person`, `is_professional_host`, `has_license` |
 | `silver/dim_neighbourhood` | 22 | the reference dimension: one row per neighbourhood with its district, listing and host counts and centroid |
 | `silver/listings_quarantine` | 276 | rejected rows **with the rule they broke** (0.72%) |
 | `silver/listing_prices` | 17,736 | valid rows carrying a parseable price |
@@ -182,6 +182,22 @@ The full sequence, with the old version proving the row was still there, is what
 records. The register location is overridable with `LAKEHOUSE_REGISTER_URI`, which is how the tests
 avoid writing to the real one.
 
+## Governance
+
+`python -m governance.report` generates four artefacts into `governance/out/` from the lake itself,
+not from prose:
+
+| Artefact | What it is |
+|---|---|
+| `quality_log.md` / `.csv` | every validity rule counted **independently** per batch over bronze, not as a fall-through chain — so a rule that never fires is visible as such instead of hiding behind the one that does |
+| `lineage.md` | per table: layer, grain, current version, and the history entries with their operations, parameters and metrics |
+| `catalog.md` | table, layer, rows, columns, partition key, version, and the lineage edges between layers |
+| `data_dictionary.md` | per table: grain, every column with its type and a note, then the known gaps |
+
+The quality log is the honest version of a claim the README used to make loosely. One rule fires —
+`minimum_nights_missing`, 276 rows over four batches — and five fire on nothing. A guard that has
+never fired is untested, not validated, and the log says so.
+
 ## Commands
 
 | Command | Purpose |
@@ -197,6 +213,7 @@ avoid writing to the real one.
 | `uv run python -m transform.silver --full` | Rebuild silver from every bronze batch |
 | `uv run python -m transform.gold` | Rebuild the aggregates |
 | `uv run python -m analysis.scenarios` | Run every analysis and write SQL + CSV + interpretation |
+| `uv run python -m governance.report` | Regenerate the quality log, lineage, catalog and data dictionary |
 | `uv run python -m demos.demo3_erasure` | Erase one reviewer, purge, register, prove the guard |
 | `uv run python -m pytest -q` | Full suite; integration tests need the container running |
 | `uv run python -m pytest -m "not integration" -q` | Unit tests only, no Docker required |

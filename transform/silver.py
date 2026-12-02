@@ -29,6 +29,7 @@ import pyarrow.compute as pc
 from deltalake import DeltaTable, write_deltalake
 
 from ingest.storage import STORAGE
+from transform.rules import first_match_case
 
 BRONZE = "s3://lakehouse/bronze/listings"
 SILVER = "s3://lakehouse/silver/listings"
@@ -37,25 +38,7 @@ PRICES = "s3://lakehouse/silver/listing_prices"
 PRICES_EXCLUDED = "s3://lakehouse/silver/listing_prices_excluded"
 NEIGHBOURHOOD = "s3://lakehouse/silver/dim_neighbourhood"
 
-# Five validity rules. Each yields the name of the first rule the row breaks, or NULL.
-RULE_SQL = """
-CASE
-    WHEN id IS NULL OR trim(id) = ''                        THEN 'id_missing'
-    WHEN price IS NOT NULL AND trim(price) <> ''
-     AND TRY_CAST(regexp_replace(price, '[$,]', '', 'g') AS DECIMAL(12,2)) IS NULL
-                                                            THEN 'price_unparseable'
-    WHEN TRY_CAST(regexp_replace(price, '[$,]', '', 'g') AS DECIMAL(12,2)) < 0
-                                                            THEN 'price_negative'
-    WHEN TRY_CAST(latitude AS DOUBLE) IS NULL
-      OR TRY_CAST(latitude AS DOUBLE) NOT BETWEEN -90 AND 90
-      OR TRY_CAST(longitude AS DOUBLE) IS NULL
-      OR TRY_CAST(longitude AS DOUBLE) NOT BETWEEN -180 AND 180
-                                                            THEN 'coordinates_out_of_range'
-    WHEN room_type IS NULL OR trim(room_type) = ''          THEN 'room_type_missing'
-    WHEN TRY_CAST(minimum_nights AS INTEGER) IS NULL
-      OR TRY_CAST(minimum_nights AS INTEGER) < 1            THEN 'minimum_nights_missing'
-END
-"""
+RULE_SQL = first_match_case()
 
 TYPED_SQL = f"""
 WITH src AS (SELECT * FROM bronze),
