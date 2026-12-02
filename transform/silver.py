@@ -19,6 +19,7 @@ Run: uv run python -m transform.silver
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 
@@ -150,13 +151,25 @@ def table_rows(uri: str) -> int:
         return 0
 
 
-def existing_batches() -> set[str]:
-    """Batches silver already holds. A missing table means nothing has been built yet."""
+def batch_shas(uri: str) -> dict[str, str]:
+    """batch_id -> its source sha256, read from a Delta table. Empty if the table is absent.
+
+    Comparing hashes and not just ids means a source file corrected and re-published under the
+    same snapshot date is detected and reprocessed. An id-only check would silently keep the
+    stale rows, which is the one failure mode that would make "incremental" a lie.
+    """
     try:
-        table = DeltaTable(SILVER, storage_options=STORAGE).to_pyarrow_table(columns=["_batch_id"])
+        table = DeltaTable(uri, storage_options=STORAGE).to_pyarrow_table(
+            columns=["_batch_id", "_source_sha256"]
+        )
     except Exception:
-        return set()
-    return set(table.column("_batch_id").to_pylist())
+        return {}
+    pairs = zip(
+        table.column("_batch_id").to_pylist(),
+        table.column("_source_sha256").to_pylist(),
+        strict=False,
+    )
+    return {batch: sha for batch, sha in pairs}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -168,23 +181,30 @@ def main(argv: list[str] | None = None) -> int:
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
 
-    # Incremental by default: only batches that are not yet in silver are processed, and they
-    # are appended. Reprocessing a batch would duplicate it, so the set difference is the guard.
-    done = set() if rebuild else existing_batches()
-    new_batches = sorted(set(bronze_table.column("_batch_id").to_pylist()) - done)
-    if not rebuild and not new_batches:
+    # Incremental by default: process batches silver does not hold, and batches whose source hash
+    # changed (a corrected file re-published under the same date). New ones are appended; stale
+    # ones are deleted first so the append cannot duplicate them.
+    done = {} if rebuild else batch_shas(SILVER)
+    bronze_shas = batch_shas(BRONZE)
+    new_batches = sorted(b for b in bronze_shas if b not in done)
+    stale_batches = sorted(b for b, sha in bronze_shas.items() if b in done and done[b] != sha)
+    if not rebuild and not new_batches and not stale_batches:
         print(f"silver already covers every bronze batch ({len(done)}); nothing to do")
         write_neighbourhood(con)
         con.close()
         return 0
 
     if not rebuild:
+        wanted = new_batches + stale_batches
         keep = pc.is_in(
             bronze_table.column("_batch_id"),
-            value_set=pa.array(new_batches, pa.string()),
+            value_set=pa.array(wanted, pa.string()),
         )
         bronze_table = bronze_table.filter(keep)
-        print(f"incremental run: {len(new_batches)} new batch(es) {', '.join(new_batches)}")
+        print(f"incremental run: {len(new_batches)} new batch(es) {', '.join(new_batches) or '-'}")
+        if stale_batches:
+            joined = ", ".join(stale_batches)
+            print(f"  reprocessing {len(stale_batches)} corrected batch(es): {joined}")
     else:
         print("full rebuild: every batch is reprocessed and the tables are replaced")
 
@@ -218,6 +238,13 @@ def main(argv: list[str] | None = None) -> int:
     ).fetchall():
         pct = with_price / n * 100 if n else 0
         print(f"  {batch}  {with_price:>6}/{n:<6} have a price ({pct:5.1f}%)")
+
+    # A corrected batch already exists downstream; remove it before appending the new version.
+    if stale_batches:
+        predicate = "_batch_id IN (" + ", ".join(f"'{b}'" for b in stale_batches) + ")"
+        for uri in (SILVER, QUARANTINE, PRICES, PRICES_EXCLUDED):
+            with contextlib.suppress(Exception):
+                DeltaTable(uri, storage_options=STORAGE).delete(predicate)
 
     mode = "overwrite" if rebuild else "append"
     schema_mode = "overwrite" if rebuild else "merge"
