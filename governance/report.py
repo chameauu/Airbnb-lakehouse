@@ -53,6 +53,11 @@ TABLES: list[tuple[str, str, str]] = [
         "one valid listing per snapshot with no price",
     ),
     ("silver", "s3://lakehouse/silver/dim_neighbourhood", "one row per neighbourhood"),
+    (
+        "silver",
+        "s3://lakehouse/silver/reviews",
+        "one row per distinct review id, across all snapshots",
+    ),
     ("gold", "s3://lakehouse/gold/price_by_neighbourhood", "one neighbourhood per snapshot"),
     ("gold", "s3://lakehouse/gold/host_concentration", "one row per snapshot"),
     ("gold", "s3://lakehouse/gold/availability_pressure", "one neighbourhood per snapshot"),
@@ -206,7 +211,8 @@ def write_catalog() -> None:
         "                    │                    ├─► silver/listings_quarantine",
         "                    │                    ├─► silver/dim_neighbourhood",
         "                    │                    └─► gold/* (five aggregates)",
-        "                    └─► bronze/reviews ──► (demo 6 optimisation; demo 3 erasure)",
+        "                    └─► bronze/reviews ──► silver/reviews (deduplicated on id)",
+        "                                            (demo 6 optimisation; demo 3 erasure)",
         "```",
     ]
     (OUT / "catalog.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -241,8 +247,11 @@ def write_data_dictionary() -> None:
         "- **The 85 → 90 column change is a source-column change.** Silver has 27 columns because it",
         "  projects a subset; the 89 → 94 figures quoted by demo 1 count the four technical columns.",
         "  Both numbers are correct and describe different things.",
-        "- **`reviews` is bronze only.** It exists for volume, for the optimisation demo and as the",
-        "  erasure surface; no silver or gold table consumes it.",
+        "- **Review dumps are cumulative.** Each snapshot re-publishes the whole review history, so",
+        "  bronze holds 2,078,940 rows for 604,786 distinct review ids — 70.9% of the rows are",
+        "  repeats. `silver/reviews` deduplicates on `id` and records `first_seen_batch`,",
+        "  `last_seen_batch` and `occurrences`. Any count taken over bronze reviews overstates the",
+        "  population by 3.4x, and a city- or country-level review metric would inherit that error.",
         "- **Article 17 is demonstrated, not enforced upstream.** Inside Airbnb republishes the person",
         "  each quarter; the ingest guard drops them, but the source cannot be obliged to forget.",
     ]

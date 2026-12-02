@@ -9,6 +9,7 @@
 | `silver/listing_prices` | silver | 17,736 | 27 | — | 17 |
 | `silver/listing_prices_excluded` | silver | 20,307 | 6 | — | 16 |
 | `silver/dim_neighbourhood` | silver | 22 | 6 | — | 13 |
+| `silver/reviews` | silver | 604,786 | 8 | — | 0 |
 | `gold/price_by_neighbourhood` | gold | 88 | 10 | — | 5 |
 | `gold/host_concentration` | gold | 4 | 7 | — | 5 |
 | `gold/availability_pressure` | gold | 88 | 8 | — | 5 |
@@ -23,5 +24,6 @@ data/frozen/*.csv.gz ──► bronze/listings  ──► silver/listings ──
                     │                    ├─► silver/listings_quarantine
                     │                    ├─► silver/dim_neighbourhood
                     │                    └─► gold/* (five aggregates)
-                    └─► bronze/reviews ──► (demo 6 optimisation; demo 3 erasure)
+                    └─► bronze/reviews ──► silver/reviews (deduplicated on id)
+                                            (demo 6 optimisation; demo 3 erasure)
 ```

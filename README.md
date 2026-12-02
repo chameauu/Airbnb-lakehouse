@@ -138,7 +138,8 @@ Two properties of this source shape every analysis, and both are worth knowing b
 | Table | Rows | What it is |
 |---|---|---|
 | `bronze/listings` | 38,319 | every source column as text, plus `_source_file`, `_source_sha256`, `_ingested_at`, `_batch_id` |
-| `bronze/reviews` | 2,078,940 | review rows, same convention; the largest table in the lake |
+| `bronze/reviews` | 2,078,940 | review rows as published. The dumps are cumulative, so this is **604,786 distinct reviews** repeated across four snapshots (70.9% duplication) |
+| `silver/reviews` | 604,786 | one row per distinct review id, with `first_seen_batch`, `last_seen_batch` and `occurrences` making the republishing visible |
 | `silver/listings` | 38,043 | typed, deduplicated on `(listing_id, _batch_id)`, six validity predicates applied, plus `price_per_person`, `is_professional_host`, `has_license` |
 | `silver/dim_neighbourhood` | 22 | the reference dimension: one row per neighbourhood with its district, listing and host counts and centroid |
 | `silver/listings_quarantine` | 276 | rejected rows **with the rule they broke** (0.72%) |

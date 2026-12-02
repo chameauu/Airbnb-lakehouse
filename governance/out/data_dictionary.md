@@ -249,6 +249,21 @@ Types come from the schemas; the notes are the parts a schema cannot express.
 | `centroid_latitude` | PrimitiveType("double") |  |
 | `centroid_longitude` | PrimitiveType("double") |  |
 
+## `silver/reviews`
+
+**Grain.** one row per distinct review id, across all snapshots.
+
+| column | type | notes |
+|---|---|---|
+| `id` | PrimitiveType("string") |  |
+| `listing_id` | PrimitiveType("string") | the platform identifier of the listing; stable across snapshots |
+| `review_date` | PrimitiveType("string") |  |
+| `reviewer_id` | PrimitiveType("string") |  |
+| `reviewer_name` | PrimitiveType("string") |  |
+| `first_seen_batch` | PrimitiveType("string") |  |
+| `last_seen_batch` | PrimitiveType("string") |  |
+| `occurrences` | PrimitiveType("long") |  |
+
 ## `gold/price_by_neighbourhood`
 
 **Grain.** one neighbourhood per snapshot.
@@ -333,7 +348,10 @@ Types come from the schemas; the notes are the parts a schema cannot express.
 - **The 85 → 90 column change is a source-column change.** Silver has 27 columns because it
   projects a subset; the 89 → 94 figures quoted by demo 1 count the four technical columns.
   Both numbers are correct and describe different things.
-- **`reviews` is bronze only.** It exists for volume, for the optimisation demo and as the
-  erasure surface; no silver or gold table consumes it.
+- **Review dumps are cumulative.** Each snapshot re-publishes the whole review history, so
+  bronze holds 2,078,940 rows for 604,786 distinct review ids — 70.9% of the rows are
+  repeats. `silver/reviews` deduplicates on `id` and records `first_seen_batch`,
+  `last_seen_batch` and `occurrences`. Any count taken over bronze reviews overstates the
+  population by 3.4x, and a city- or country-level review metric would inherit that error.
 - **Article 17 is demonstrated, not enforced upstream.** Inside Airbnb republishes the person
   each quarter; the ingest guard drops them, but the source cannot be obliged to forget.

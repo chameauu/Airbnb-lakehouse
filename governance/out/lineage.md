@@ -11,12 +11,12 @@ Generated from each table's Delta transaction log.
 | version | timestamp (UTC) | operation | parameters | metrics |
 |---|---|---|---|---|
 | 0 | 2026-12-01 21:50:54 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Append'} | — |
-| 1 | 2026-12-01 21:51:30 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Append'} | — |
-| 2 | 2026-12-01 21:51:31 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Append'} | — |
+| 1 | 2026-12-01 21:51:30 | WRITE | {'mode': 'Append', 'partitionBy': '["_batch_id"]'} | — |
+| 2 | 2026-12-01 21:51:31 | WRITE | {'mode': 'Append', 'partitionBy': '["_batch_id"]'} | — |
 | 3 | 2026-12-01 21:54:17 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Append'} | — |
 | 4 | 2026-12-02 16:11:18 | DELETE | {'predicate': "_batch_id = '2026-09-16'"} | — |
-| 5 | 2026-12-02 16:11:28 | WRITE | {'mode': 'Append', 'partitionBy': '["_batch_id"]'} | — |
-| 6 | 2026-12-02 16:12:10 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Overwrite'} | — |
+| 5 | 2026-12-02 16:11:28 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Append'} | — |
+| 6 | 2026-12-02 16:12:10 | WRITE | {'mode': 'Overwrite', 'partitionBy': '["_batch_id"]'} | — |
 | 7 | 2026-12-02 16:12:26 | WRITE | {'mode': 'Overwrite', 'partitionBy': '["_batch_id"]'} | — |
 
 ## `bronze/reviews`
@@ -27,7 +27,7 @@ Generated from each table's Delta transaction log.
 
 | version | timestamp (UTC) | operation | parameters | metrics |
 |---|---|---|---|---|
-| 0 | 2026-12-01 22:06:33 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Append'} | — |
+| 0 | 2026-12-01 22:06:33 | WRITE | {'mode': 'Append', 'partitionBy': '["_batch_id"]'} | — |
 | 1 | 2026-12-01 22:06:35 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Append'} | — |
 | 2 | 2026-12-01 22:06:38 | WRITE | {'mode': 'Append', 'partitionBy': '["_batch_id"]'} | — |
 | 3 | 2026-12-01 22:06:41 | WRITE | {'partitionBy': '["_batch_id"]', 'mode': 'Append'} | — |
@@ -164,6 +164,16 @@ Generated from each table's Delta transaction log.
 | 11 | 2026-12-02 16:12:16 | WRITE | {'mode': 'Overwrite'} | — |
 | 12 | 2026-12-02 16:12:27 | WRITE | {'mode': 'Overwrite'} | — |
 | 13 | 2026-12-02 16:25:00 | WRITE | {'mode': 'Overwrite'} | — |
+
+## `silver/reviews`
+
+- layer: **silver**
+- grain: one row per distinct review id, across all snapshots
+- current version: 0
+
+| version | timestamp (UTC) | operation | parameters | metrics |
+|---|---|---|---|---|
+| 0 | 2026-12-02 16:51:50 | WRITE | {'mode': 'Overwrite'} | — |
 
 ## `gold/price_by_neighbourhood`
 

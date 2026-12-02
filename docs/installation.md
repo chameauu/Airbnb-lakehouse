@@ -154,7 +154,7 @@ Expected output:
 | Step | Expected result |
 |---|---|
 | `ingest.bronze` | four batches, 38,319 rows, 94 columns, "table version 7" |
-| `ingest.bronze_reviews` | four batches, 2,078,940 rows |
+| `ingest.bronze_reviews` | four batches, 2,078,940 rows (604,786 distinct reviews; the dumps are cumulative) |
 | `transform.silver` | 38,043 valid, 276 rejected (0.72%), 22-row `dim_neighbourhood` |
 | `transform.gold` | five aggregate tables: 88, 4, 88, 88, 16 rows |
 
