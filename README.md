@@ -147,6 +147,9 @@ not console output — an answer that lives only in a terminal is not an answer 
 | `q1_professionalisation` | do hosts with ten or more listings control the market? (2.6–3.6% of stock; ~1.15 listings per host) |
 | `q2_price_coverage_and_median` | median asking price per neighbourhood, and over what fraction of listings it is computed |
 | `q3_supply_pressure` | how much listed inventory is never available, and whether that moves |
+| `q4_listing_turnover` | how much of the stock is the same listings; 70.2% appear in all four snapshots, 635 are new and 2,280 gone by the last |
+| `q5_price_drift` | asking-price movement for listings priced in two consecutive snapshots: median 0.0% then +1.35%, mean +5.12% |
+| `q6_host_portfolios` | whether hosts grow or shrink: 4,875/5,070 flat in March, 8,581/8,683 in September, average 1.13–1.19 listings per host |
 
 ## Demonstrations
 

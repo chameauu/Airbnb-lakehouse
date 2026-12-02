@@ -96,6 +96,116 @@ SCENARIOS = [
         "limit: availability is forward-looking calendar data, so it measures intent to let, "
         "not realised bookings.",
     ),
+    (
+        "q4_listing_turnover",
+        "How much of the listed stock turns over between snapshots, and how much is the same "
+        "listings reappearing?",
+        """
+        WITH s AS (
+            SELECT DISTINCT listing_id, snapshot_date FROM silver
+        ),
+        life AS (
+            SELECT listing_id,
+                   min(snapshot_date) AS first_seen,
+                   max(snapshot_date) AS last_seen
+            FROM s GROUP BY 1
+        ),
+        bounds AS (
+            SELECT min(snapshot_date) AS lo, max(snapshot_date) AS hi FROM s
+        )
+        SELECT count(*)                                                    AS distinct_listings,
+               count(*) FILTER (WHERE first_seen = hi)                     AS new_in_final,
+               count(*) FILTER (WHERE last_seen < hi)                      AS absent_from_final,
+               count(*) FILTER (WHERE first_seen = lo AND last_seen = hi)  AS present_throughout,
+               round(100.0 * count(*) FILTER (WHERE first_seen = lo AND last_seen = hi)
+                     / count(*), 1)                                       AS throughout_pct
+        FROM life, bounds
+        """,
+        "The population is stable at its core and churns at its edges: 8,859 of 12,624 distinct "
+        "listings (70.2%) appear in all four snapshots, 2,280 are absent from the final one and "
+        "635 appear only in it. Between consecutive snapshots 500, 4,426 and 718 listings enter "
+        "while 4,837, 558 and 740 leave. That March figure is not churn: the March snapshot "
+        "holds 6,498 listings against roughly 10,400 in the other three, so it is an "
+        "under-collection, and reading it as a mass delisting would be wrong. The limit: a "
+        "listing that disappears may have been withdrawn, let long-term, or simply not "
+        "scraped, and the data cannot separate those.",
+    ),
+    (
+        "q5_price_drift",
+        "For a listing priced in two consecutive snapshots, how much did its asking price move?",
+        """
+        WITH p AS (
+            SELECT listing_id, snapshot_date, price FROM silver WHERE price IS NOT NULL
+        ),
+        b AS (
+            SELECT snapshot_date,
+                   dense_rank() OVER (ORDER BY snapshot_date) AS rn
+            FROM (SELECT DISTINCT snapshot_date FROM silver)
+        ),
+        lagged AS (
+            SELECT p.listing_id, p.snapshot_date, p.price, b.rn,
+                   lag(p.price) OVER w AS prev_price,
+                   lag(b.rn)    OVER w AS prev_rn
+            FROM p JOIN b USING (snapshot_date)
+            WINDOW w AS (PARTITION BY p.listing_id ORDER BY p.snapshot_date)
+        )
+        SELECT snapshot_date,
+               count(*)                                                    AS listings,
+               round(median(100.0 * (price - prev_price) / prev_price), 2) AS median_pct_change,
+               round(avg(100.0 * (price - prev_price) / prev_price), 2)    AS mean_pct_change,
+               count(*) FILTER (WHERE price > prev_price)                   AS raised,
+               count(*) FILTER (WHERE price < prev_price)                   AS lowered,
+               count(*) FILTER (WHERE price = prev_price)                   AS unchanged
+        FROM lagged
+        WHERE prev_price IS NOT NULL AND prev_price > 0 AND rn = prev_rn + 1
+        GROUP BY 1
+        ORDER BY 1
+        """,
+        "Asking prices are sticky rather than repriced: comparing only consecutive snapshots, "
+        "the median listing moved 0.0% between March and June (1,109 unchanged, 1,788 raised, "
+        "1,817 lowered, mean +1.9%) and +1.35% between June and September (367 unchanged, 2,698 "
+        "raised, 1,779 lowered, mean +5.12%) across 4,844 comparable listings. September is the "
+        "snapshot actually repricing, and "
+        "it reprices upward but unevenly: the mean runs four points above the median, so a few "
+        "large increases pull it. The limit: this is the asking price at scrape time on the "
+        "priced subset, not a realised nightly rate, and that subset's composition changes "
+        "between snapshots.",
+    ),
+    (
+        "q6_host_portfolios",
+        "Do individual hosts grow or shrink their portfolios between snapshots?",
+        """
+        WITH h AS (
+            SELECT host_key, snapshot_date, count(*) AS n
+            FROM silver WHERE host_key IS NOT NULL
+            GROUP BY 1, 2
+        ),
+        lagged AS (
+            SELECT host_key, snapshot_date, n,
+                   lag(n) OVER (PARTITION BY host_key ORDER BY snapshot_date) AS prev_n
+            FROM h
+        )
+        SELECT snapshot_date,
+               count(*)                                                   AS hosts,
+               count(*) FILTER (WHERE prev_n IS NOT NULL)                 AS comparable,
+               count(*) FILTER (WHERE prev_n IS NOT NULL AND n > prev_n)   AS grew,
+               count(*) FILTER (WHERE prev_n IS NOT NULL AND n < prev_n)   AS shrank,
+               count(*) FILTER (WHERE prev_n IS NOT NULL AND n = prev_n)   AS flat,
+               round(avg(n), 2)                                           AS avg_listings_per_host,
+               max(n)                                                     AS largest_portfolio
+        FROM lagged
+        GROUP BY 1
+        ORDER BY 1
+        """,
+        "Portfolios are overwhelmingly static and small: the average host holds 1.13-1.19 "
+        "listings, the largest portfolio falls from 32 to 24, and only 17-26 hosts per snapshot "
+        "hold ten or more. Of hosts comparable with the previous snapshot, 4,875 of 5,070 were "
+        "flat in March, 8,365 of 8,575 in June and 8,581 of 8,683 in September; growth is rare "
+        "(37, 143 and 42 hosts) and outnumbers shrinkage only in June. The limit: host_key is a "
+        "pseudonymous platform identifier, so a host splitting stock across accounts, or a "
+        "management company operating several accounts, is indistinguishable from independent "
+        "small hosts.",
+    ),
 ]
 
 
