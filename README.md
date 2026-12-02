@@ -98,6 +98,18 @@ The 2026-03 release added five columns —
 `price_quote_checkin_date`, `price_quote_checkout_date`, `price_quote_total_price`,
 `price_quote_price_per_night`, `price_quote_raw`.
 
+Three different column counts appear in this project and all three are correct, which is worth
+stating once rather than re-deriving in a question:
+
+| Figure | What it counts |
+|---|---|
+| **85 → 90** | source columns in `listings.csv.gz`, as published by Inside Airbnb |
+| **89 → 94** | columns of `bronze/listings`: the source columns plus `_source_file`, `_source_sha256`, `_ingested_at`, `_batch_id` |
+| **27** | columns of `silver/listings`, which projects the subset the analyses use |
+
+The schema change is the 85 → 90 jump; the 89 → 94 figure is the same event measured on the table
+after four technical columns are added.
+
 Snapshot dates are **not** month boundaries and differ per city, so `_batch_id` is the full
 snapshot date. Inside Airbnb keeps a rolling twelve-month window; older snapshots are evicted and
 must be obtained by request. `data/manifest.csv` records the URL, retrieval time, byte count and
