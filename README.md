@@ -163,7 +163,7 @@ Each demonstration is a runnable module under `demos/` that writes its evidence 
 | `demos.demo3_erasure` | erases one reviewer from all four snapshots: `DELETE` takes 4 rows, the old version still returns them, `VACUUM` purges the files and the old version then fails, the register records a salted hash, and the ingest guard drops the person when the source re-publishes them |
 | `demos.demo4_constraint_atomicity` | adds a CHECK constraint, attempts a write carrying `price_eur = -5`, records the rejection and that version and row count are unchanged |
 | `demos.demo5_transaction_history` | renders the transaction log with human timestamps, operation parameters and per-commit metrics |
-| `demos.demo6_optimize_zorder` | compaction 132 files → 4 (100.4 MB → 56.6 MB), then Z-order against a compaction-only control on equal files: files covering the filter 4 of 4 → 1 of 2, scan 18.5 ms → 14.0 ms (1.32x) |
+| `demos.demo6_optimize_zorder` | compaction 132 files → 4 (100.4 MB → 56.6 MB), then Z-order against a compaction-only control at equal file count: files covering the filter 4 of 4 → 1 of 2. The file-coverage effect is the evidence; at this data size the wall-clock difference (18.5 → 14.0 ms, single run) is not separable from timing noise |
 
 ## Erasure, and why it lives in the pipeline
 
