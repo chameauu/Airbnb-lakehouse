@@ -346,7 +346,7 @@ These are the supported commands. Keep them working.
 | `uv run python -m demos.demo1_schema_evolution` | One demo, producing its artefacts |
 | `uv run python -m ingest.run --batch 2025-12-12` | Ingest one frozen snapshot |
 | `docker compose up -d seaweedfs` | Local S3 on `:8333` |
-| `uv run duckdb -c "LOAD delta; SELECT * FROM delta_scan('lake/gold/…');"` | Read gold from the CLI |
+| `uv run python -m governance.report` | Regenerate quality log, lineage, catalog and dictionary |
 
 Rules:
 

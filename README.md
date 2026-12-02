@@ -47,6 +47,12 @@ processes only the bronze batches missing from that set, and appends them. `--fu
 everything and replaces the tables. The reported totals are read back from the tables, not summed
 from the current run, because quoting one batch's rejection rate as the project's would be wrong.
 
+## Installation
+
+The full procedure — requirements, numbered steps for Linux/macOS and Windows, a verification
+checklist and troubleshooting — is in **[docs/installation.md](docs/installation.md)**. The
+quickstart below is the short version for someone who already has Docker and `uv`.
+
 ## Requirements
 
 - Docker (for SeaweedFS)
