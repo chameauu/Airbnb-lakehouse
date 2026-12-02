@@ -42,6 +42,11 @@ data/frozen/<snapshot>/   raw .csv.gz, downloaded once, sha256-recorded
 Bronze is deliberately untransformed. Casting happens once, in silver, so the raw evidence of a
 schema change is never destroyed.
 
+Silver processes **incrementally by default**: it reads which `_batch_id` values it already holds,
+processes only the bronze batches missing from that set, and appends them. `--full` reprocesses
+everything and replaces the tables. The reported totals are read back from the tables, not summed
+from the current run, because quoting one batch's rejection rate as the project's would be wrong.
+
 ## Requirements
 
 - Docker (for SeaweedFS)
@@ -116,7 +121,8 @@ Two properties of this source shape every analysis, and both are worth knowing b
 |---|---|---|
 | `bronze/listings` | 38,319 | every source column as text, plus `_source_file`, `_source_sha256`, `_ingested_at`, `_batch_id` |
 | `bronze/reviews` | 2,078,940 | review rows, same convention; the largest table in the lake |
-| `silver/listings` | 38,043 | typed, deduplicated on `(listing_id, _batch_id)`, five validity rules applied |
+| `silver/listings` | 38,043 | typed, deduplicated on `(listing_id, _batch_id)`, five validity rules applied, plus `price_per_person`, `is_professional_host`, `has_license` |
+| `silver/dim_neighbourhood` | 22 | the reference dimension: one row per neighbourhood with its district, listing and host counts and centroid |
 | `silver/listings_quarantine` | 276 | rejected rows **with the rule they broke** (0.72%) |
 | `silver/listing_prices` | 17,736 | valid rows carrying a parseable price |
 | `silver/listing_prices_excluded` | 20,307 | valid rows with no price, with `_exclusion_reason` |
@@ -184,7 +190,8 @@ avoid writing to the real one.
 | `uv run python -m ingest.bronze` | Load every frozen listing snapshot not already in bronze |
 | `uv run python -m ingest.bronze --batch 2025-12-12` | Load one snapshot |
 | `uv run python -m ingest.bronze_reviews` | Load every frozen review snapshot not already in bronze |
-| `uv run python -m transform.silver` | Cast, deduplicate and quarantine |
+| `uv run python -m transform.silver` | Cast, deduplicate and quarantine — only batches silver does not already hold |
+| `uv run python -m transform.silver --full` | Rebuild silver from every bronze batch |
 | `uv run python -m transform.gold` | Rebuild the aggregates |
 | `uv run python -m analysis.scenarios` | Run every analysis and write SQL + CSV + interpretation |
 | `uv run python -m demos.demo3_erasure` | Erase one reviewer, purge, register, prove the guard |

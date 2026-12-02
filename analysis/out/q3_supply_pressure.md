@@ -85,8 +85,8 @@ SELECT _batch_id AS snapshot,
 | 2026-06-15 | Bijlmer-Oost | 39 | 81.2 | 13 | 33.3 |
 | 2026-06-15 | Slotervaart | 219 | 79.8 | 89 | 40.6 |
 | 2026-06-15 | Oud-Noord | 474 | 79.3 | 176 | 37.1 |
-| 2026-06-15 | Oostelijk Havengebied - Indische Buurt | 411 | 77.5 | 162 | 39.4 |
 | 2026-06-15 | Westerpark | 717 | 77.5 | 284 | 39.6 |
+| 2026-06-15 | Oostelijk Havengebied - Indische Buurt | 411 | 77.5 | 162 | 39.4 |
 | 2026-06-15 | Noord-West | 312 | 73.3 | 90 | 28.8 |
 | 2026-06-15 | Bos en Lommer | 546 | 61.1 | 263 | 48.2 |
 | 2026-09-16 | Bijlmer-Centrum | 54 | 143.1 | 19 | 35.2 |

@@ -17,6 +17,7 @@ Run: uv run python -m ingest.bronze_reviews
 from __future__ import annotations
 
 import hashlib
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -113,4 +114,10 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # delta-rs aborts during interpreter teardown after the work is complete (SIGABRT,
+    # exit 134), which makes a successful run look like a failure to any caller. Flush the
+    # output and leave before teardown runs.
+    os._exit(code)
