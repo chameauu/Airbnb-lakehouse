@@ -688,7 +688,7 @@ def main() -> int:
     for LANG in ("fr", "en"):
         for name, build in DEMOS.items():
             path = OUT / f"{name}.{LANG}.svg"
-            path.write_text(build(), encoding="utf-8")
+            path.write_text(build().rstrip("\n") + "\n", encoding="utf-8")
             written.append(path)
             print(f"wrote {path.relative_to(ROOT)}")
     if "--png" in sys.argv[1:]:

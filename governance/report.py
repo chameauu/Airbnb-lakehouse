@@ -364,7 +364,7 @@ def write_lineage() -> int:
                 f"{keep or '—'} | {short or '—'} |"
             )
         blocks.append("")
-    (OUT / "lineage.md").write_text("\n".join(blocks) + "\n", encoding="utf-8")
+    (OUT / "lineage.md").write_text("\n".join(blocks).rstrip("\n") + "\n", encoding="utf-8")
     return len(TABLES)
 
 

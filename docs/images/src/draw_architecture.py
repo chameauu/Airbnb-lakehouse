@@ -423,7 +423,7 @@ def render_png(svg_path: Path) -> None:
 
 
 def main() -> int:
-    OUT_SVG.write_text(build_svg(), encoding="utf-8")
+    OUT_SVG.write_text(build_svg().rstrip("\n") + "\n", encoding="utf-8")
     print(f"wrote {OUT_SVG}")
     if "--png" in sys.argv[1:]:
         render_png(OUT_SVG)

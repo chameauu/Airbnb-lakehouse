@@ -152,4 +152,3 @@ Generated from each table's Delta transaction log.
 | 1 | 2026-12-04 21:22:48 | WRITE | {'predicate': "_batch_id = '2026-03-19'", 'mode': 'Overwrite', 'partitionBy': '["_batch_id"]'} | — |
 | 2 | 2026-12-04 21:22:48 | WRITE | {'predicate': "_batch_id = '2026-06-15'", 'mode': 'Overwrite', 'partitionBy': '["_batch_id"]'} | — |
 | 3 | 2026-12-04 21:22:48 | WRITE | {'mode': 'Overwrite', 'predicate': "_batch_id = '2026-09-16'", 'partitionBy': '["_batch_id"]'} | — |
-
