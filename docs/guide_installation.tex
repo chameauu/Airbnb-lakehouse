@@ -1,0 +1,410 @@
+% Livrable 1 — Document d'installation
+% Compilation : pdflatex guide_installation.tex
+% L'image d'architecture est attendue dans docs/images/architecture.png ; tant qu'elle manque,
+% un cadre la remplace et le document compile quand même.
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+% Police : Roboto pour le texte, Roboto Mono pour les commandes ; Latin Modern si elles manquent.
+\IfFileExists{roboto.sty}{\usepackage[sfdefault]{roboto}}{\usepackage{lmodern}}
+\IfFileExists{roboto-mono.sty}{\usepackage[scale=0.88]{roboto-mono}}{}
+\usepackage{textcomp}
+\IfFileExists{cmap.sty}{\usepackage{cmap}}{}
+\usepackage[french]{babel}
+\usepackage[a4paper,hmargin=2cm,top=1.2cm,bottom=1.6cm,headheight=0pt,headsep=0pt,footskip=0.7cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{codebg}{HTML}{F4F6F8}
+\definecolor{codeframe}{HTML}{C9D1D9}
+\definecolor{step}{HTML}{2563EB}
+\definecolor{accent}{HTML}{1E3A5F}
+
+% Les commandes doivent rester copiables telles quelles depuis le PDF : police à chasse fixe,
+% espaces conservés, apostrophes droites, aucun numéro de ligne ni invite « $ ».
+\lstset{
+  basicstyle=\ttfamily\small\color{black!85},
+  columns=fullflexible,
+  keepspaces=true,
+  upquote=true,
+  showstringspaces=false,
+  breaklines=true,
+  breakatwhitespace=true,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ç}{{\c c}}1 {ê}{{\^e}}1 {—}{{---}}1
+}
+% Bloc de commandes sobre : fond gris clair, filet coloré à gauche, langage discret en haut à
+% droite (bash, PowerShell, URI).
+\newtcblisting{terminal}[1][bash]{
+  enhanced, breakable, listing only,
+  colback=codebg, frame hidden, sharp corners,
+  borderline west={2.5pt}{0pt}{accent},
+  left=10pt, right=8pt, top=5pt, bottom=5pt,
+  before skip=6pt, after skip=8pt,
+  overlay unbroken and first={\node[anchor=north east, inner sep=3pt, font=\sffamily\scriptsize,
+    text=black!45] at (frame.north east) {#1};},
+  listing options={aboveskip=0pt, belowskip=0pt}
+}
+\newcommand{\cmd}[1]{\texttt{#1}}
+
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{step}}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}  % Roboto espace peu : évite les lignes qui débordent
+
+\begin{document}
+
+% ------------------------------------------------------------------ En-tête de la première page
+\newcommand{\departement}{Département d'Informatique et des Communications}
+\thispagestyle{empty}
+\noindent
+\begin{minipage}[c]{2.3cm}
+  \IfFileExists{images/logo_fss.png}{\includegraphics[width=2.1cm]{images/logo_fss.png}}{}
+\end{minipage}%
+\begin{minipage}[c]{\dimexpr\linewidth-2.3cm\relax}
+  {\bfseries Faculté des Sciences de Sfax}\\
+  {\small \departement}
+\end{minipage}
+
+\vspace{4pt}
+{\color{accent}\rule{\linewidth}{1pt}}
+
+\begin{center}
+  {\LARGE\bfseries Guide d'installation --- {\color{accent}Airbnb Lakehouse}}\\[6pt]
+  \begin{tabular}{@{}l@{\hspace{6pt}}l@{}}
+    Réalisé par : & \textbf{Mohamed Ali Djemal} et \textbf{Ahmad Chakcha} \\
+    Module : & Architectures Analytiques Big Data \\
+    Année universitaire : & 2026--2027
+  \end{tabular}
+\end{center}
+\vspace{-4pt}
+{\color{accent}\rule{\linewidth}{0.4pt}}
+
+% ------------------------------------------------------------------ Objet
+\section*{Objectif du document}
+Ce guide explique, étape par étape, comment installer et lancer \textbf{Airbnb Lakehouse} sous
+Linux ou sous Windows (avec WSL~2). À la fin, vous aurez :
+\begin{itemize}
+  \item le stockage SeaweedFS démarré dans Docker ;
+  \item les trois couches de données construites (bronze, silver, gold) ;
+  \item les tests passés et les résultats du projet générés ;
+  \item les données gold prêtes pour les tableaux de bord Apache Superset.
+\end{itemize}
+Toutes les commandes ont été testées sur la machine décrite en section~2.\\
+Code source : \url{https://github.com/chameauu/Airbnb-lakehouse}
+
+\section{Architecture}
+
+\begin{figure}[H]
+  \centering
+  \IfFileExists{images/architecture.png}{%
+    \includegraphics[width=\linewidth]{images/architecture.png}%
+  }{%
+    \fbox{\parbox[c][4.5cm][c]{0.95\linewidth}{\centering
+      \textit{Emplacement réservé au schéma d'architecture}\\
+      \texttt{docs/images/architecture.png}}}%
+  }
+  \caption{Sources $\rightarrow$ ingestion $\rightarrow$ lakehouse Delta (bronze, silver, gold)
+  $\rightarrow$ analyse et restitution, encadrés par la gouvernance et les outils d'exploitation.}
+\end{figure}
+
+\begin{itemize}[label={\raisebox{0.15ex}{\tikz\fill[accent] (0,0) circle (2.2pt);}}, itemsep=3pt]
+  \item \textbf{Données} --- Inside Airbnb, Amsterdam
+  \begin{itemize}[label=--]
+    \item annonces (\cmd{listings.csv.gz}) et avis (\cmd{reviews.csv.gz}) ;
+    \item 4 instantanés trimestriels, de décembre 2025 à septembre 2026 ;
+    \item téléchargés une fois et vérifiés par sha256.
+  \end{itemize}
+  \item \textbf{Stockage} --- SeaweedFS
+  \begin{itemize}[label=--]
+    \item stockage objet compatible S3, lancé par Docker sur le port 8333 ;
+    \item une table Delta par dossier.
+  \end{itemize}
+  \par\vskip 0pt plus 5\baselineskip\penalty-200\vskip 0pt plus -5\baselineskip
+  \item \textbf{Couches Delta Lake}
+  \begin{itemize}[label=--]
+    \item \textbf{Bronze} : données brutes, toutes les colonnes en texte ;
+    \item \textbf{Silver} : données typées et dédoublonnées, lignes invalides en quarantaine ;
+    \item \textbf{Gold} : cinq agrégats métier par instantané.
+  \end{itemize}
+  \item \textbf{Outils}
+  \begin{itemize}[label=--]
+    \item \textbf{delta-rs} : toutes les écritures (MERGE, VACUUM, OPTIMIZE) ;
+    \item \textbf{DuckDB} : lectures et calculs SQL ;
+    \item \textbf{Apache Superset} : tableaux de bord, sur une copie \cmd{lake.duckdb}.
+  \end{itemize}
+\end{itemize}
+
+% Le titre ne reste pas seul en bas de page : moins de dix lignes libres, il passe à la suivante.
+\par\vskip 0pt plus 10\baselineskip\penalty-200\vskip 0pt plus -10\baselineskip
+\section{Prérequis}
+
+\subsection{Matériel minimum}
+
+\begin{itemize}[label={\raisebox{0.15ex}{\tikz\fill[accent] (0,0) circle (2.2pt);}}]
+  \item processeur x86\_64 à 4 cœurs ;
+  \item 8 Go de mémoire vive ;
+  \item 3 Go d'espace disque libre ;
+  \item accès Internet (275 Mo de données et les paquets Python).
+\end{itemize}
+
+\subsection{Logiciels}
+
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+\textbf{Logiciel} & \textbf{Version testée} & \textbf{À savoir} \\
+\midrule
+Système & Ubuntu 26.04.1 LTS & ou Windows 10/11 avec WSL~2 (non testé) \\
+Docker + Compose & 29.10.1 + v5.8.0 & commande \cmd{docker compose} \\
+uv & 0.12.17 & seul gestionnaire de paquets Python \\
+Python & 3.13.15 & installé par uv (3.11 à 3.13 acceptés) \\
+Git, curl & 2.53.0, 8.18.0 & cloner le dépôt, créer le bucket \\
+\bottomrule
+\end{tabularx}
+
+\vspace{4pt}
+\textbf{Bibliothèques Python.} Elles sont installées par uv à l'étape~5, aux versions fixées dans
+\cmd{uv.lock} : \cmd{deltalake} 1.6.6, \cmd{duckdb} 2.0.0 et \cmd{pyarrow} 26.0.1 ; pour le
+développement, \cmd{pytest} 9.2.0, \cmd{ruff} 0.17.6 et \cmd{pre-commit} 4.7.0.
+L'image Docker de SeaweedFS est fixée à la version 4.48 dans \cmd{docker-compose.yml}.
+
+\section{Installation pas à pas}
+
+Toutes les commandes se lancent dans un terminal, depuis la racine du dépôt à partir de
+l'étape~2.
+
+\subsection*{Étape 1 --- Installer les outils système}
+
+\textbf{Sous Linux (Ubuntu)} :
+
+\begin{terminal}
+sudo apt-get update && sudo apt-get install -y git curl openssl
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER" && newgrp docker
+curl -LsSf https://astral.sh/uv/0.12.17/install.sh | sh
+source "$HOME/.local/bin/env"
+\end{terminal}
+
+Vérifier les versions installées :
+
+\begin{terminal}
+docker --version && docker compose version && uv --version && git --version
+\end{terminal}
+
+\textbf{Sous Windows 10 ou 11 (WSL~2)} : le projet tourne dans un Ubuntu intégré à Windows.
+\begin{enumerate}[label=\alph*.]
+  \item Dans PowerShell ouvert en administrateur, installer WSL~2 et Ubuntu, puis redémarrer :
+\begin{terminal}[PowerShell, en administrateur]
+wsl --install -d Ubuntu
+\end{terminal}
+  \item Installer \textbf{Docker Desktop} pour Windows, puis activer dans ses paramètres
+  \emph{Resources} $\rightarrow$ \emph{WSL integration} $\rightarrow$ \emph{Ubuntu}.
+  \item Ouvrir le terminal \emph{Ubuntu} et installer les autres outils :
+\begin{terminal}
+sudo apt-get update && sudo apt-get install -y git curl openssl
+curl -LsSf https://astral.sh/uv/0.12.17/install.sh | sh
+source "$HOME/.local/bin/env"
+\end{terminal}
+\end{enumerate}
+Sous Windows, \textbf{toutes les étapes suivantes se lancent dans ce terminal Ubuntu}, et le
+dépôt se clone dans le dossier personnel Linux (\cmd{\textasciitilde}), pas dans
+\cmd{/mnt/c} : les accès disque y sont beaucoup plus rapides.
+
+\subsection*{Étape 2 --- Récupérer le code}
+
+\begin{terminal}
+git clone https://github.com/chameauu/Airbnb-lakehouse.git
+cd Airbnb-lakehouse
+\end{terminal}
+
+\subsection*{Étape 3 --- Créer le fichier de configuration \cmd{.env}}
+
+Tous les modules lisent le point d'accès S3, les clés, le bucket et le sel RGPD dans ce seul
+fichier ; aucun autre fichier du dépôt ne contient d'identifiant. La seconde commande génère un
+sel aléatoire, propre à votre installation.
+
+\begin{terminal}
+cp .env.example .env
+sed -i "s/^LAKEHOUSE_PII_SALT=.*/LAKEHOUSE_PII_SALT=$(openssl rand -hex 32)/" .env
+\end{terminal}
+
+\cmd{.env} est ignoré par Git. Une variable déjà exportée dans le terminal est prioritaire sur
+le fichier. Sans \cmd{.env}, chaque commande s'arrête avec
+\cmd{missing configuration: ...} et nomme la variable manquante.
+
+\subsection*{Étape 4 --- Démarrer le stockage objet et créer le bucket}
+
+\begin{terminal}
+docker compose up -d seaweedfs
+sleep 10
+curl -X PUT http://127.0.0.1:8333/lakehouse
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8333/
+\end{terminal}
+
+Résultat attendu de la dernière commande : \cmd{200}. La création du bucket est obligatoire :
+sans elle, la première écriture Delta échoue avec \cmd{NoSuchBucket}.
+
+\subsection*{Étape 5 --- Créer l'environnement Python}
+
+\begin{terminal}
+uv sync --frozen
+\end{terminal}
+
+uv télécharge Python 3.13 s'il est absent et crée \cmd{.venv} dans le dépôt
+($\approx$ 400 Mo, une à trois minutes).
+
+\subsection*{Étape 6 --- Vérifier la pile avant de construire}
+
+\begin{terminal}
+uv run python -m scripts.check_environment
+\end{terminal}
+
+Quatre contrôles : écriture et relecture Delta sur SeaweedFS, rejet réel d'une écriture qui
+viole une contrainte, présence de \cmd{optimize.z\_order}, lecture Delta par DuckDB.
+Dernière ligne attendue : \cmd{4/4 passed}.
+
+\subsection*{Étape 7 --- Télécharger et vérifier les données sources}
+
+\begin{terminal}
+uv run python -m scripts.download_sources
+\end{terminal}
+
+Huit fichiers (275 Mo) arrivent dans \cmd{data/frozen/<instantané>/}. Un fichier déjà présent
+dont le sha256 correspond au manifeste \cmd{data/manifest.csv} n'est pas retéléchargé.
+\textbf{Attention :} Inside Airbnb ne garde qu'une fenêtre glissante de douze mois.
+Si l'instantané 2025-12-12 n'est plus en ligne, demandez la copie figée au binôme
+(dossier \cmd{data/frozen/}) ; le manifeste permet de vérifier qu'elle est intacte.
+
+\subsection*{Étape 8 --- Construire les couches, dans cet ordre}
+
+\begin{terminal}
+uv run python -m ingest.bronze
+uv run python -m ingest.bronze_reviews
+uv run python -m transform.silver
+uv run python -m transform.reviews
+uv run python -m transform.gold
+\end{terminal}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Commande} & \textbf{Résultat attendu} \\
+\midrule
+\cmd{ingest.bronze} & 4 lots, 38\,319 lignes, 94 colonnes, \cmd{bronze version 3} \\
+\cmd{ingest.bronze\_reviews} & 2\,078\,940 lignes au total, \cmd{table version 3} \\
+\cmd{transform.silver} & 38\,043 lignes valides, 276 en quarantaine (0{,}72\,\%) \\
+\cmd{transform.reviews} & 604\,786 avis distincts (les exports sont cumulatifs) \\
+\cmd{transform.gold} & 5 tables (88, 4, 88, 88 et 16 lignes), chacune en \cmd{v3} \\
+\bottomrule
+\end{tabularx}
+
+Chaque commande est idempotente. Relancée sans nouveau lot, \cmd{transform.gold} affiche
+\cmd{rewrote: nothing new} et ne crée aucune version : seules les partitions nouvelles ou
+corrigées sont réécrites, par une écriture \cmd{overwrite} avec prédicat sur \cmd{\_batch\_id}.
+
+\subsection*{Étape 9 --- Générer les résultats}
+
+Cette dernière étape lance les analyses, la gouvernance et les six démonstrations. Elle sert de
+contrôle final : chaque commande doit se terminer sans erreur.
+
+\begin{terminal}
+uv run python -m analysis.scenarios
+uv run python -m governance.report
+for d in demo1_schema_evolution demo2_merge_audit demo3_erasure demo4_constraint_atomicity demo5_transaction_history demo6_optimize_zorder; do uv run python -m demos.$d; done
+\end{terminal}
+
+La démo 4 affiche volontairement une \cmd{DeltaError} : c'est normal, elle montre une écriture
+refusée. Les résultats sont écrits dans \cmd{analysis/out/}, \cmd{governance/out/} et
+\cmd{assets/}.
+
+\section{Tableaux de bord avec Apache Superset}
+
+Superset ne lit pas Delta Lake directement. Le projet lui prépare donc une copie de la couche
+gold dans un fichier DuckDB, \cmd{lake.duckdb}, à la racine du dépôt :
+
+\begin{terminal}
+uv run python -m analysis.export_duckdb
+\end{terminal}
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Contenu de \cmd{lake.duckdb}} & \textbf{Usage dans un tableau de bord} \\
+\midrule
+\cmd{gold\_*} (5 tables) & prix par quartier, concentration des hôtes, disponibilité,
+licences, rythme des avis \\
+\cmd{meta\_quality\_log}, \cmd{meta\_lineage} & qualité et lignage des données \\
+\cmd{dash\_snapshot\_kpis} (vue) & une ligne par instantané : annonces, hôtes, part des
+multi-hôtes, part des annonces avec prix, part jamais disponible, part avec licence \\
+\cmd{export\_info} & version Delta de chaque table copiée \\
+\bottomrule
+\end{tabularx}
+
+\textbf{Connexion depuis Superset.} Le pilote \cmd{duckdb-engine} doit être installé dans
+l'environnement de Superset. Dans Superset, ajouter une base de données avec l'URI SQLAlchemy :
+
+\begin{terminal}[URI]
+duckdb:////chemin/absolu/vers/lake.duckdb?access_mode=read_only
+\end{terminal}
+
+Le chemin est celui que voit Superset : si Superset tourne dans un conteneur, c'est le chemin du
+fichier monté dans ce conteneur. Le fichier est une copie en lecture seule : relancer l'export
+après chaque mise à jour de gold. Le registre des effacements n'est jamais exporté.
+
+% Les commandes d'installation et de lancement de Superset seront ajoutées ici.
+
+\section{Vérifier l'installation}
+
+\begin{terminal}
+uv run python -m pytest -q
+\end{terminal}
+
+Attendu : \textbf{27 tests réussis} (11 unitaires, 16 d'intégration ; ceux d'intégration
+nécessitent le conteneur de l'étape 4). Sans Docker, \cmd{uv run python -m pytest -m "not
+integration" -q} lance les 11 tests unitaires.
+
+\section{Dépannage}
+
+Les erreurs les plus fréquentes :
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{6.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Message} & \textbf{Solution} \\
+\midrule
+\cmd{missing configuration} & le fichier \cmd{.env} manque : refaire l'étape 3 \\
+\cmd{NoSuchBucket} & \cmd{curl -X PUT http://127.0.0.1:8333/lakehouse} \\
+\cmd{Connection refused} (port 8333) & \cmd{docker compose up -d seaweedfs} \\
+\cmd{permission denied} (Docker) & se déconnecter puis se reconnecter \\
+\cmd{docker: command not found} & sous Windows, activer l'intégration WSL de Docker Desktop \\
+\bottomrule
+\end{tabularx}
+
+\section{Repartir de zéro}
+
+\begin{terminal}
+docker compose down -v
+rm -rf data/frozen lake.duckdb
+\end{terminal}
+
+\cmd{docker compose down -v} supprime le volume SeaweedFS, donc toutes les tables. Reprendre
+ensuite à l'étape 4.
+
+\section{Conclusion}
+
+Si les 27 tests passent, l'installation est terminée et l'environnement est identique à celui
+de l'équipe. Pour comprendre le projet lui-même (couches, analyses, démonstrations), lire le
+\cmd{README.md} du dépôt ; pour les tableaux de bord, partir de \cmd{lake.duckdb} (section~4).
+
+\end{document}

@@ -1,277 +1,398 @@
-# Inside Airbnb Lakehouse
+# Airbnb Lakehouse
 
-A local, three-layer Delta Lake warehouse over short-term-rental data. Every component runs on
-one machine: no Spark, no Java, no cloud account.
+**Un lakehouse Delta Lake de bout en bout qui suit la professionnalisation de la location courte durée à Amsterdam, et prouve d'où vient chaque chiffre.**
 
-The point of the project is not the data — it is the transactional behaviour around it. The
-pipeline exists to demonstrate, on real quarterly snapshots, that an open table format gives you
-schema evolution, upserts with an audit trail, real deletion, constraint enforcement, full history
-and physical optimisation, all without a distributed engine.
+[![ci](https://github.com/chameauu/Airbnb-lakehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/chameauu/Airbnb-lakehouse/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![Delta Lake](https://img.shields.io/badge/Delta%20Lake-delta--rs%201.6.6-00ADD4)
+![DuckDB](https://img.shields.io/badge/DuckDB-2.0.0-FFF000?logo=duckdb&logoColor=black)
+![Apache Arrow](https://img.shields.io/badge/Apache%20Arrow-26.0.1-1F4E79)
+![SeaweedFS](https://img.shields.io/badge/SeaweedFS-4.48%20S3-2E7D32)
+![Superset](https://img.shields.io/badge/Superset-dashboards-20A6C9?logo=apachesuperset&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![uv](https://img.shields.io/badge/uv-0.12.17-DE5FE9?logo=uv&logoColor=white)
+![tests](https://img.shields.io/badge/tests-27%20passed-2EA44F?logo=pytest&logoColor=white)
+![data](https://img.shields.io/badge/data-CC%20BY%204.0-lightgrey)
 
-## Stack
+**Français** · [English](README.en.md)
 
-| Component | Version | Role |
-|---|---|---|
-| `deltalake` (delta-rs) | 1.6.6 | ACID commits, versions, MERGE, constraints, VACUUM, OPTIMIZE |
-| `duckdb` | 2.0.0 | SQL for transformation and analysis |
-| `pyarrow` | 26.0.1 | Arrow bridge between Delta and DuckDB |
-| SeaweedFS | 4.48 | S3-compatible object storage, in Docker |
-| Python | 3.11 – 3.13 | orchestration |
-| `uv` | any recent | dependency and environment management |
+**Airbnb Lakehouse** est un entrepôt Delta Lake local à trois couches (bronze, silver, gold),
+construit sur les données Inside Airbnb d'Amsterdam. Pas de Spark, pas de Java, pas de cloud.
 
-Writes, merges, vacuums and optimisations go through `deltalake`. DuckDB reads and analyses; it
-does not mutate the tables.
+**Contexte métier.** À Amsterdam, la location touristique est accusée de réduire l'offre de
+logements. Le projet demande : **se professionnalise-t-elle ?** Autrement dit, passe-t-elle aux
+mains d'hôtes qui gèrent plusieurs logements ?
 
-## Architecture
+**Ce que le projet démontre.** Sur quatre instantanés réels, un format de table ouvert rend
+chaque chiffre historisé et vérifiable : évolution de schéma, MERGE audité, effacement réel,
+contraintes, historique et optimisation.
 
+## Sommaire
+
+1. [Architecture et couches](#1-architecture-et-couches)
+2. [Le rôle de Delta Lake](#2-le-rôle-de-delta-lake)
+3. [Les analyses : DuckDB et Apache Arrow](#3-les-analyses--duckdb-et-apache-arrow)
+4. [La gouvernance](#4-la-gouvernance)
+5. [Les six démonstrations](#5-les-six-démonstrations)
+6. [Architecture du projet](#6-architecture-du-projet)
+7. [Guide d'installation](#7-guide-dinstallation)
+8. [Limites du projet](#8-limites-du-projet)
+
+## 1. Architecture et couches
+
+![Architecture du lakehouse](docs/images/architecture.png)
+
+Les annonces et les avis publiés par Inside Airbnb (quatre instantanés trimestriels) traversent
+trois couches de tables Delta, stockées dans SeaweedFS, un S3 local lancé par Docker.
+
+- 🥉 **Bronze : la donnée brute.** Les fichiers sont copiés tels quels, toutes les colonnes en
+  texte, un lot par instantané avec le sha256 de son fichier source. C'est la preuve de ce que la
+  source a publié.
+- 🥈 **Silver : la donnée propre.** Types convertis une seule fois (`"$184.00"` → `184.00`),
+  doublons supprimés, six règles de validité. Une ligne invalide part en quarantaine avec la
+  règle violée ; une valeur absente reste NULL, jamais 0.
+- 🥇 **Gold : la donnée qui répond aux questions.** Cinq agrégats métier par lot. Quand un lot
+  arrive ou est corrigé, seule sa partition est recalculée.
+
+Une copie de gold, `lake.duckdb`, alimente les tableaux de bord Apache Superset.
+
+## 2. Le rôle de Delta Lake
+
+Une table Delta, c'est des fichiers **Parquet** (les données) plus un dossier **`_delta_log/`**,
+le journal des transactions. Chaque écriture ajoute une entrée au journal, appelée *commit*, et
+crée une nouvelle **version** de la table. C'est ce journal qui transforme un simple dossier de
+fichiers en table fiable.
+
+| Ce que Delta apporte | Où le projet s'en sert |
+|---|---|
+| **Atomicité** : une écriture réussit entièrement ou ne laisse aucune trace | une écriture qui viole une contrainte est rejetée sans changer la version (démo 4) |
+| **Versions et voyage dans le temps** : relire la table telle qu'elle était à la version N | comparer gold avant et après le dernier lot (analyse Q7) |
+| **Évolution de schéma** : ajouter des colonnes sans réécrire l'existant | les 5 colonnes de mars 2026 (démo 1) |
+| **MERGE, UPDATE, DELETE** sur des fichiers immuables | corrections (démo 2), effacement RGPD (démo 3) |
+| **Contraintes** vérifiées à chaque écriture | `price_eur >= 0` (démo 4) |
+| **Historique** : qui a écrit quoi, quand et comment | lignage et audit (démo 5, analyse Q8) |
+| **OPTIMIZE et Z-order** : regrouper et trier les fichiers | lectures plus rapides (démo 6) |
+
+Le projet utilise **delta-rs** (le paquet Python `deltalake`), une implémentation de Delta Lake
+écrite en Rust. Elle n'a besoin ni de Spark ni de Java : tout tient dans un processus Python.
+Toutes les écritures du projet passent par delta-rs.
+
+## 3. Les analyses : DuckDB et Apache Arrow
+
+**DuckDB** est un moteur SQL qui tourne dans le processus Python, sans serveur. Il lit les
+fichiers `.csv.gz` et les tables Delta, et c'est lui qui calcule : la conversion des types en
+silver, les agrégats gold et les huit analyses. Il ne modifie jamais les tables : il lit et
+calcule, delta-rs écrit.
+
+**Apache Arrow** est le format de données en mémoire, en colonnes, que les deux outils partagent.
+DuckDB rend ses résultats sous forme de table Arrow, et delta-rs écrit directement cette table en
+Parquet. Les données passent d'un outil à l'autre sans conversion ni copie ligne par ligne :
+
+```mermaid
+flowchart LR
+    A["Fichier CSV<br/>.csv.gz"] --> B["DuckDB<br/>lit et calcule en SQL"]
+    B --> C["Table Arrow<br/>en mémoire"]
+    C --> D["delta-rs<br/>écrit le commit"]
+    D --> E["Parquet + _delta_log<br/>sur SeaweedFS"]
 ```
-data/frozen/<snapshot>/   raw .csv.gz, downloaded once, sha256-recorded
-        │
-        ▼
-   bronze/listings        every column VARCHAR, partitioned by _batch_id
-   bronze/reviews         one partition per snapshot; the schema difference between
-        │                 snapshots stays visible
-        ▼
-   silver/listings        typed, deduplicated, quarantined
-   silver/listing_prices  the subset a price analysis may legitimately use
-        │
-        ▼
-   gold/*                 aggregates, one per business question
-```
 
-Bronze is deliberately untransformed. Casting happens once, in silver, so the raw evidence of a
-schema change is never destroyed.
+`uv run python -m analysis.scenarios` répond à huit questions. Pour chacune, il écrit dans
+`analysis/out/` la requête (`.sql`), le résultat (`.csv`) et un rapport (`.md`) qui donne une
+interprétation et nomme une limite. Les six premières sont des questions métier, les deux
+dernières montrent ce que le lakehouse permet.
 
-Silver processes **incrementally by default**: it reads which `_batch_id` values it already holds,
-processes only the bronze batches missing from that set, and appends them. `--full` reprocesses
-everything and replaces the tables. The reported totals are read back from the tables, not summed
-from the current run, because quoting one batch's rejection rate as the project's would be wrong.
+| # | Question | Résultat principal | Limite |
+|---|---|---|---|
+| Q1 | Les hôtes professionnels dominent-ils le marché ? | Non : les hôtes à 10 annonces ou plus ne détiennent que 2,6 à 3,6 % du parc | un identifiant d'hôte ne dit pas qui est derrière |
+| Q2 | Quel est le prix médian, et sur quelle part du parc ? | environ 290–297 €, stable ; mais seuls 56 à 86 % des annonces ont un prix (0 % en décembre) | le chiffre vaut pour les annonces avec prix |
+| Q3 | Quelle part du parc n'est jamais disponible ? | 35,8 à 40,5 % ; mars (7,5 %) est un artefact de collecte | disponibilité annoncée, pas réservations |
+| Q4 | Les annonces se renouvellent-elles ? | 70,2 % des annonces sont présentes dans les quatre instantanés | une annonce absente peut juste ne pas avoir été collectée |
+| Q5 | Les prix d'une même annonce changent-ils ? | Peu : médiane +0 % puis +1,35 % d'un trimestre à l'autre | prix demandé, pas prix payé |
+| Q6 | Les hôtes agrandissent-ils leur portefeuille ? | Non : plus de 96 % des hôtes restent stables | un même gestionnaire peut avoir plusieurs comptes |
+| Q7 | *Voyage dans le temps* : que disait gold avant le dernier lot ? | version 2 : juin, 2,6 % de pros ; version 3 : septembre, 2,71 %. La ligne de juin est identique dans les deux versions | possible tant que l'historique n'est pas vacuumé |
+| Q8 | *Audit* : d'où vient chaque chiffre ? | les 4 lots remontent au sha256 de leur fichier source ; versions et rejets lus dans les journaux Delta | la traçabilité s'arrête au fichier publié |
 
-## Installation
+## 4. La gouvernance
 
-The full procedure — requirements, numbered steps for Linux/macOS and Windows, a verification
-checklist and troubleshooting — is in **[docs/installation.md](docs/installation.md)**. The
-quickstart below is the short version for someone who already has Docker and `uv`.
-
-## Requirements
-
-- Docker (for SeaweedFS)
-- Python 3.11, 3.12 or 3.13
-- [`uv`](https://docs.astral.sh/uv/)
-- ~2 GB of free disk for the environment, plus ~274 MB for the raw snapshots
-
-## Quickstart
+La gouvernance répond à trois questions : la donnée est-elle fiable, d'où vient-elle, et
+respecte-t-elle le RGPD ? Une seule commande produit tout, à partir du lac lui-même :
 
 ```bash
-# 1. object storage
-docker compose up -d seaweedfs
-curl -X PUT http://127.0.0.1:8333/lakehouse     # the bucket must exist before first write
-
-# 2. environment (exact pins, from pyproject.toml + uv.lock)
-uv sync --frozen
-
-# 3. verify the stack behaves as assumed
-uv run python scripts/spike_capabilities.py     # exits non-zero on failure
-
-# 4. download and hash the source snapshots
-uv run python scripts/freeze_source.py          # writes data/manifest.csv
-
-# 5. build the layers, in order
-uv run python -m ingest.bronze
-uv run python -m ingest.bronze_reviews
-uv run python -m transform.silver
-uv run python -m transform.gold
-
-# 6. run the analyses and the demonstrations
-uv run python -m analysis.scenarios
-uv run python -m demos.demo1_schema_evolution
+uv run python -m governance.report
 ```
 
-## Data
-
-Inside Airbnb publishes quarterly snapshots of the Airbnb listing population per city. This
-repository is configured for **Amsterdam**, four snapshots, `listings.csv.gz` and
-`reviews.csv.gz`:
-
-| Snapshot | `listings.csv.gz` columns | Listings rows | Reviews rows |
-|---|---|---|---|
-| 2025-12-12 | 85 | 10,835 | 518,585 |
-| 2026-03-19 | 90 | 6,503 | 443,266 |
-| 2026-06-15 | 90 | 10,369 | 545,162 |
-| 2026-09-16 | 90 | 10,612 | 571,927 |
-
-The 2026-03 release added five columns —
-`price_quote_checkin_date`, `price_quote_checkout_date`, `price_quote_total_price`,
-`price_quote_price_per_night`, `price_quote_raw`.
-
-Three different column counts appear in this project and all three are correct, which is worth
-stating once rather than re-deriving in a question:
-
-| Figure | What it counts |
-|---|---|
-| **85 → 90** | source columns in `listings.csv.gz`, as published by Inside Airbnb |
-| **89 → 94** | columns of `bronze/listings`: the source columns plus `_source_file`, `_source_sha256`, `_ingested_at`, `_batch_id` |
-| **27** | columns of `silver/listings`, which projects the subset the analyses use |
-
-The schema change is the 85 → 90 jump; the 89 → 94 figure is the same event measured on the table
-after four technical columns are added.
-
-Snapshot dates are **not** month boundaries and differ per city, so `_batch_id` is the full
-snapshot date. Inside Airbnb keeps a rolling twelve-month window; older snapshots are evicted and
-must be obtained by request. `data/manifest.csv` records the URL, retrieval time, byte count and
-sha256 of every file, so a frozen set can be proven identical later.
-
-### What the data actually contains
-
-Two properties of this source shape every analysis, and both are worth knowing before querying:
-
-- **Price coverage moves, and once it is absent entirely.** The 2025-12-12 snapshot carries no
-  prices at all; later snapshots price 86%, 61% and 56% of listings. A median price is therefore a
-  median **of the priced subset**, not of Amsterdam. Every price aggregate here carries `listings`,
-  `priced` and `priced_share` columns for exactly that reason.
-- **Most listings are never available.** Between 35% and 41% of listings have
-  `availability_365 = 0`; the March snapshot is an exception at 7.5%, which is a collection
-  artefact rather than a market event.
-
-## Layers
-
-| Table | Rows | What it is |
+| Thème | Ce qui est produit | À quoi ça sert |
 |---|---|---|
-| `bronze/listings` | 38,319 | every source column as text, plus `_source_file`, `_source_sha256`, `_ingested_at`, `_batch_id` |
-| `bronze/reviews` | 2,078,940 | review rows as published. The dumps are cumulative, so this is **604,786 distinct reviews** repeated across four snapshots (70.9% duplication) |
-| `silver/reviews` | 604,786 | one row per distinct review id, with `first_seen_batch`, `last_seen_batch` and `occurrences` making the republishing visible |
-| `silver/listings` | 38,043 | typed, deduplicated on `(listing_id, _batch_id)`, six validity predicates applied, plus `price_per_person`, `is_professional_host`, `has_license` |
-| `silver/dim_neighbourhood` | 22 | the reference dimension: one row per neighbourhood with its district, listing and host counts and centroid |
-| `silver/listings_quarantine` | 276 | rejected rows **with the rule they broke** (0.72%) |
-| `silver/listing_prices` | 17,736 | valid rows carrying a parseable price |
-| `silver/listing_prices_excluded` | 20,307 | valid rows with no price, with `_exclusion_reason` |
-| `gold/price_by_neighbourhood` | 88 | median and quartiles per neighbourhood per snapshot |
-| `gold/host_concentration` | 4 | listings per host, share held by hosts with ten or more |
-| `gold/availability_pressure` | 88 | available days per neighbourhood per snapshot |
-| `gold/license_compliance` | 88 | share of listings carrying a municipal registration number |
-| `gold/review_velocity` | 16 | reviews per listing and never-reviewed share by room type |
+| **Qualité** | table Delta `meta/quality_log` | pour chaque lot et chacune des six règles : lignes en violation, lignes en quarantaine, taux |
+| **Lignage** | table Delta `meta/lineage` | pour chaque commit de chaque table : opération, lignes écrites, table et version sources |
+| **Catalogue** | `governance/out/catalog.md` | la liste des tables : couche, lignes, colonnes, partitionnement, version |
+| **Dictionnaire** | `governance/out/data_dictionary.md` | chaque colonne avec son type et sa signification |
+| **RGPD** | table Delta `governance/erasure_register` | une ligne par demande d'effacement, avec un hash salé, jamais un nom |
 
-Quarantine means *invalid*. A row that is well formed but carries no price is not an error — it is
-a coverage fact, which is why it lives in its own table rather than inflating the rejection rate.
+Le registre ne garde que le hash de l'identifiant de la personne effacée. À chaque nouvelle
+ingestion, les avis dont l'identifiant correspond à un hash du registre sont écartés : une
+personne effacée ne revient pas avec le lot suivant.
 
-## Analyses
+## 5. Les six démonstrations
 
-`analysis/scenarios.py` writes, per scenario, four files into `analysis/out/`: the question, the
-exact SQL (`.sql`), the result (`.csv`) and a `.md` carrying the question, the query, the result
-table and an interpretation that names one limitation. The interpretation is part of the artefact,
-not console output — an answer that lives only in a terminal is not an answer anyone can check.
+Chaque démonstration est un script : `uv run python -m demos.<nom>`. Il vérifie lui-même ses
+résultats, échoue si une vérification ne passe pas, et enregistre ses preuves avant/après dans
+`assets/<nom>/`.
 
-| Scenario | What it answers |
+**Démo 1 — Évolution de schéma** (`demo1_schema_evolution`)
+
+- *Question* : que se passe-t-il quand la source ajoute des colonnes ?
+- *Ce que fait le script* : en mars 2026, Inside Airbnb a ajouté 5 colonnes `price_quote_*`. Le
+  script compare la table bronze avant (version 0) et après (version 3) l'arrivée de ce lot.
+- *Résultat* : on passe de 89 à 94 colonnes sans réécrire les anciens lots. Dans le lot de
+  décembre, les nouvelles colonnes valent NULL à 100 % et 0 à 0 % : une valeur absente n'est pas
+  transformée en zéro.
+- *Preuve* : `before.txt`, `after.txt`.
+
+![Démo 1 — Évolution de schéma](docs/images/demos/demo1_schema_evolution.fr.png)
+
+**Démo 2 — MERGE et audit** (`demo2_merge_audit`)
+
+- *Question* : comment corriger des données déjà publiées, et garder une trace de la correction ?
+- *Ce que fait le script* : un lot de correction (5 prix corrigés et 1 nouvelle annonce) entre
+  d'abord en bronze, comme toute donnée source, puis il est typé et fusionné dans silver par un
+  `MERGE`.
+- *Résultat* : 5 lignes mises à jour, 1 insérée. L'écart total est de +492,97 €, exactement
+  l'écart attendu. L'ancienne version reste lisible par voyage dans le temps.
+- *Preuve* : `before.txt`, `bronze.txt`, `merge.txt`, `after.txt`.
+
+![Démo 2 — MERGE et audit](docs/images/demos/demo2_merge_audit.fr.png)
+
+**Démo 3 — Effacement RGPD** (`demo3_erasure`)
+
+- *Question* : peut-on vraiment effacer une personne d'un format qui garde l'historique ?
+- *Ce que fait le script* : il efface un auteur d'avis de bronze (4 lignes) et de silver (1 ligne),
+  en quatre temps :
+  1. `DELETE` : la ligne disparaît de la version courante ;
+  2. l'ancienne version la montre encore : l'effacement n'est pas fini ;
+  3. `VACUUM` : les anciens fichiers sont supprimés ;
+  4. l'ancienne version n'est plus lisible.
+- *Résultat* : la personne n'existe plus dans aucune couche. Gold ne contient pas d'avis
+  individuels. Le registre garde une seule entrée, sous forme de hash et jamais de nom, et une
+  réingestion de la personne est bloquée.
+- *Preuve* : 7 fichiers, de `before.txt` à `register.txt`.
+
+![Démo 3 — Effacement RGPD](docs/images/demos/demo3_erasure.fr.png)
+
+**Démo 4 — Contraintes et atomicité** (`demo4_constraint_atomicity`)
+
+- *Question* : une écriture invalide peut-elle laisser la table à moitié modifiée ?
+- *Ce que fait le script* : il ajoute la contrainte `price_eur >= 0`, puis tente d'écrire un prix
+  de −5.
+- *Résultat* : l'écriture est rejetée. La table reste à la même version et au même nombre de
+  lignes : rien n'a été écrit.
+- *Preuve* : `before.txt`, `error.txt` (le message d'erreur exact), `after.txt`.
+
+![Démo 4 — Contraintes et atomicité](docs/images/demos/demo4_constraint_atomicity.fr.png)
+
+**Démo 5 — Historique des transactions** (`demo5_transaction_history`)
+
+- *Question* : peut-on savoir qui a écrit quoi, et quand ?
+- *Ce que fait le script* : il lit le journal Delta de bronze.
+- *Résultat* : une version par lot, chacune avec son horodatage, son opération et ses métriques.
+  Le journal sert de lignage.
+- *Preuve* : `history.txt`.
+
+![Démo 5 — Historique des transactions](docs/images/demos/demo5_transaction_history.fr.png)
+
+**Démo 6 — OPTIMIZE et Z-order** (`demo6_optimize_zorder`)
+
+- *Question* : comment garder des lectures rapides quand les petits fichiers s'accumulent ?
+- *Ce que fait le script* : il travaille sur une copie volontairement fragmentée, la compacte,
+  puis trie les avis par annonce (Z-order sur `listing_id`).
+- *Résultat* : la compaction passe de 135 à 4 fichiers (de 100,4 à 56,6 Mo). Après le Z-order,
+  un filtre lit 1 fichier sur 2 au lieu de 4 sur 4.
+- *Preuve* : `baseline.txt`, `compacted.txt`, `zorder.txt`.
+
+![Démo 6 — OPTIMIZE et Z-order](docs/images/demos/demo6_optimize_zorder.fr.png)
+
+## 6. Architecture du projet
+
+```
+Airbnb-lakehouse/
+├── README.md, README.en.md    ce document (français, anglais)
+├── docker-compose.yml         SeaweedFS, le stockage S3 local
+├── pyproject.toml, uv.lock    dépendances Python épinglées
+├── .env.example               modèle de configuration (à copier en .env)
+├── data/manifest.csv          URL, taille et sha256 de chaque fichier source
+├── scripts/
+│   ├── download_sources.py    télécharge les données et vérifie leur sha256
+│   └── check_environment.py   vérifie que la pile fonctionne avant de construire
+├── ingest/                    couche bronze, lecture du .env, effacements RGPD
+├── transform/                 couches silver et gold, règles de validité
+├── analysis/
+│   ├── scenarios.py           les 8 analyses
+│   ├── export_duckdb.py       copie lake.duckdb pour Superset
+│   └── out/                   résultats : q1 … q8 (.sql, .csv, .md)
+├── demos/                     les 6 démonstrations
+├── assets/                    preuves des démonstrations, un dossier par démo
+├── governance/                qualité, lignage, catalogue ; documents générés dans out/
+├── tests/                     27 tests unitaires et d'intégration
+└── docs/                      guide d'installation, schéma d'architecture, images des démos
+```
+
+## 7. Guide d'installation
+
+Testé sur Ubuntu 26.04.1 LTS ; Windows 10/11 passe par WSL 2. Minimum : 4 cœurs, 8 Go de RAM, 3 Go de disque libre, accès Internet.
+
+| Logiciel | Version |
 |---|---|
-| `q1_professionalisation` | do hosts with ten or more listings control the market? (2.6–3.6% of stock; ~1.15 listings per host) |
-| `q2_price_coverage_and_median` | median asking price per neighbourhood, and over what fraction of listings it is computed |
-| `q3_supply_pressure` | how much listed inventory is never available, and whether that moves |
-| `q4_listing_turnover` | how much of the stock is the same listings; 70.2% appear in all four snapshots, 635 are new and 2,280 gone by the last |
-| `q5_price_drift` | asking-price movement for listings priced in two consecutive snapshots: median 0.0% then +1.35%, mean +5.12% |
-| `q6_host_portfolios` | whether hosts grow or shrink: 4,875/5,070 flat in March, 8,581/8,683 in September, average 1.13–1.19 listings per host |
+| Docker / Docker Compose | 29.10.1 / v5.8.0 |
+| uv | 0.12.17 |
+| Python (installé par uv) | 3.13.15 |
+| `deltalake` / `duckdb` / `pyarrow` | 1.6.6 / 2.0.0 / 26.0.1 (épinglés dans `uv.lock`) |
+| SeaweedFS (image Docker) | 4.48 |
 
-## Demonstrations
+**Étape 1 : installer les outils**
 
-Each demonstration is a runnable module under `demos/` that writes its evidence to
-`assets/<name>/{before,after}.txt`, so a reviewer can inspect the result without running anything.
+Sous Linux (Ubuntu) :
 
-| Module | What it shows |
+```bash
+sudo apt-get update && sudo apt-get install -y git curl openssl
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER" && newgrp docker
+curl -LsSf https://astral.sh/uv/0.12.17/install.sh | sh
+source "$HOME/.local/bin/env"
+```
+
+Sous Windows 10 ou 11, le projet tourne dans Ubuntu avec WSL 2 (variante non testée sur la
+machine de référence) :
+
+1. dans PowerShell en administrateur, `wsl --install -d Ubuntu`, puis redémarrer ;
+2. installer Docker Desktop et activer *Resources → WSL integration → Ubuntu* ;
+3. dans le terminal Ubuntu :
+
+```bash
+sudo apt-get update && sudo apt-get install -y git curl openssl
+curl -LsSf https://astral.sh/uv/0.12.17/install.sh | sh
+source "$HOME/.local/bin/env"
+```
+
+Toutes les étapes suivantes se lancent dans ce terminal Ubuntu, avec le dépôt cloné dans le
+dossier personnel Linux (`~`), pas dans `/mnt/c`.
+
+**Étape 2 : récupérer le code**
+
+```bash
+git clone https://github.com/chameauu/Airbnb-lakehouse.git
+cd Airbnb-lakehouse
+```
+
+**Étape 3 : créer la configuration.** Tous les modules lisent les clés et le sel RGPD dans `.env`,
+qui n'est jamais versionné. La seconde commande génère un sel aléatoire.
+
+```bash
+cp .env.example .env
+sed -i "s/^LAKEHOUSE_PII_SALT=.*/LAKEHOUSE_PII_SALT=$(openssl rand -hex 32)/" .env
+```
+
+**Étape 4 : démarrer le stockage et créer le bucket**
+
+```bash
+docker compose up -d seaweedfs
+sleep 10
+curl -X PUT http://127.0.0.1:8333/lakehouse
+```
+
+**Étape 5 : créer l'environnement Python et vérifier la pile**
+
+```bash
+uv sync --frozen
+uv run python -m scripts.check_environment     # attendu : 4/4 passed
+```
+
+**Étape 6 : télécharger les données** (8 fichiers, 275 Mo, sha256 vérifiés)
+
+```bash
+uv run python -m scripts.download_sources
+```
+
+**Étape 7 : construire les couches, dans cet ordre**
+
+```bash
+uv run python -m ingest.bronze             # 38 319 annonces en bronze
+uv run python -m ingest.bronze_reviews     # 2 078 940 avis en bronze
+uv run python -m transform.silver          # 38 043 lignes valides, 276 en quarantaine
+uv run python -m transform.reviews         # 604 786 avis distincts
+uv run python -m transform.gold            # 5 tables gold
+```
+
+**Étape 8 : analyses, gouvernance et démonstrations**
+
+```bash
+uv run python -m analysis.scenarios
+uv run python -m governance.report
+for d in demo1_schema_evolution demo2_merge_audit demo3_erasure \
+         demo4_constraint_atomicity demo5_transaction_history demo6_optimize_zorder; do
+  uv run python -m demos.$d
+done
+```
+
+La démo 4 affiche volontairement une `DeltaError` : c'est l'écriture rejetée qu'elle démontre.
+
+**Étape 9 : vérifier**
+
+```bash
+uv run python -m pytest -q                 # attendu : 27 passed
+```
+
+**Étape 10 (facultative) : tableaux de bord Superset**
+
+```bash
+uv run python -m analysis.export_duckdb    # écrit ./lake.duckdb
+```
+
+Dans Superset, avec le pilote `duckdb-engine`, l'URI de connexion est
+`duckdb:////chemin/absolu/vers/lake.duckdb?access_mode=read_only`.
+
+**En cas de problème**
+
+| Symptôme | Correction |
 |---|---|
-| `demos.demo1_schema_evolution` | reads the table's own history: v0 has 89 columns, v3 has 94. Measures the NULL question instead of asserting it — the pre-change batch is 100% NULL and 0% literal zero |
-| `demos.demo2_merge_audit` | a six-row correction merged on a stable key: 5 updated and 1 inserted, total asking +565.31 EUR against an independently computed +565.31, and the previous version still returns the pre-correction figure |
-| `demos.demo3_erasure` | erases one reviewer from all four snapshots: `DELETE` takes 4 rows, the old version still returns them, `VACUUM` purges the files and the old version then fails, the register records a salted hash, and the ingest guard drops the person when the source re-publishes them |
-| `demos.demo4_constraint_atomicity` | adds a CHECK constraint, attempts a write carrying `price_eur = -5`, records the rejection and that version and row count are unchanged |
-| `demos.demo5_transaction_history` | renders the transaction log with human timestamps, operation parameters and per-commit metrics |
-| `demos.demo6_optimize_zorder` | compaction 132 files → 4 (100.4 MB → 56.6 MB), then Z-order against a compaction-only control at equal file count: files covering the filter 4 of 4 → 1 of 2. The file-coverage effect is the evidence; at this data size the wall-clock difference (18.5 → 14.0 ms, single run) is not separable from timing noise |
+| `missing configuration: ...` | le fichier `.env` manque : refaire l'étape 3 |
+| `NoSuchBucket` | le bucket n'existe pas : `curl -X PUT http://127.0.0.1:8333/lakehouse` |
+| `Connection refused` sur le port 8333 | le conteneur est arrêté : `docker compose up -d seaweedfs` |
+| `permission denied` avec Docker | se déconnecter puis se reconnecter (groupe `docker`) |
+| `ModuleNotFoundError` | lancer `uv run python -m ...` depuis la racine du dépôt |
 
-## Erasure, and why it lives in the pipeline
+**Repartir de zéro** : `docker compose down -v && rm -rf data/frozen lake.duckdb`, puis reprendre
+à l'étape 4.
 
-Article 17 is not a `DELETE`. A delete hides a row from the current version; the row stays readable
-through time travel, and the next quarterly snapshot re-publishes the person. `ingest/erasure.py` is
-therefore part of the ingest path, not a demonstration:
+## 8. Limites du projet
 
-- `subject_key()` hashes a platform identifier with a salt read from `LAKEHOUSE_PII_SALT`. The salt
-  is not committed; without the variable the module warns and uses a known-bad demo salt.
-- `register_erasure()` appends to `governance/erasure_register` — append-only, because the log of
-  erasures is itself evidence. It stores the hash, never the identifier.
-- `filter_suppressed()` runs inside `ingest/bronze_reviews.py` **before** the write, and the ingest
-  log reports how many rows it dropped.
+**Les données**
+- **Quatre instantanés, une seule ville.** Un an d'observation ne suffit pas pour parler de
+  tendance de fond, ni pour généraliser au-delà d'Amsterdam.
+- **Le lot de mars 2026 est incomplet.** Il compte 6 498 annonces contre environ 10 400 pour les
+  autres : c'est un défaut de collecte, pas une chute du marché. Les variations autour de mars
+  sont donc à lire avec prudence.
+- **Les prix sont partiels.** Décembre 2025 n'a aucun prix, et les lots suivants n'en ont que pour
+  86 %, 61 % puis 56 % des annonces. Un prix médian décrit les annonces qui ont un prix, pas tout
+  le parc. C'est en plus un prix demandé, pas un prix payé.
 
-The full sequence, with the old version proving the row was still there, is what `demos.demo3_erasure`
-records. The register location is overridable with `LAKEHOUSE_REGISTER_URI`, which is how the tests
-avoid writing to the real one.
+**Les analyses**
+- **La professionnalisation est sans doute sous-estimée.** Un hôte est un identifiant de compte
+  anonymisé : une société qui gère plusieurs comptes apparaît comme plusieurs petits hôtes.
+- **La disponibilité n'est pas l'occupation.** Le calendrier dit quand une annonce est ouverte à
+  la réservation, pas si elle a été louée. Le fichier calendrier détaillé n'a pas été exploité.
+- **Une annonce qui disparaît** peut avoir été retirée, louée à l'année, ou simplement pas
+  collectée : la donnée ne permet pas de les distinguer.
 
-## Governance
+**Les choix techniques**
+- **Les règles de qualité sont peu éprouvées.** Une seule des six règles a rejeté des lignes
+  (276) ; les cinq autres n'ont jamais été mises en défaut sur les données réelles.
+- **Effacement et historique s'opposent.** Le VACUUM qui rend un effacement définitif détruit
+  aussi les anciennes versions ; la démo d'effacement travaille donc sur une copie pour ne pas
+  casser le voyage dans le temps des autres démos.
+- **Les données sources sont figées.** Inside Airbnb ne garde que douze mois d'archives ; le
+  projet repose sur une copie téléchargée et vérifiée par sha256.
 
-`python -m governance.report` generates four artefacts into `governance/out/` from the lake itself,
-not from prose:
+## Licence
 
-| Artefact | What it is |
-|---|---|
-| `quality_log.md` / `.csv` | every validity rule counted **independently** per batch over bronze, not as a fall-through chain — so a rule that never fires is visible as such instead of hiding behind the one that does |
-| `lineage.md` | per table: layer, grain, current version, and the history entries with their operations, parameters and metrics |
-| `catalog.md` | table, layer, rows, columns, partition key, version, and the lineage edges between layers |
-| `data_dictionary.md` | per table: grain, every column with its type and a note, then the known gaps |
-
-The quality log is the honest version of a claim the README used to make loosely. One rule fires —
-`minimum_nights_missing`, 276 rows over four batches — and five fire on nothing. A guard that has
-never fired is untested, not validated, and the log says so.
-
-## Commands
-
-| Command | Purpose |
-|---|---|
-| `docker compose up -d seaweedfs` | Local S3 endpoint on `:8333` |
-| `uv sync --frozen` | Rebuild the environment from the lockfile |
-| `uv run python scripts/spike_capabilities.py` | Capability check: write/read, constraint rejection, Z-order availability, DuckDB read |
-| `uv run python scripts/freeze_source.py` | Download snapshots and update `data/manifest.csv` |
-| `uv run python -m ingest.bronze` | Load every frozen listing snapshot not already in bronze |
-| `uv run python -m ingest.bronze --batch 2025-12-12` | Load one snapshot |
-| `uv run python -m ingest.bronze_reviews` | Load every frozen review snapshot not already in bronze |
-| `uv run python -m transform.silver` | Cast, deduplicate and quarantine — only batches silver does not already hold |
-| `uv run python -m transform.silver --full` | Rebuild silver from every bronze batch |
-| `uv run python -m transform.gold` | Rebuild the aggregates |
-| `uv run python -m analysis.scenarios` | Run every analysis and write SQL + CSV + interpretation |
-| `uv run python -m governance.report` | Regenerate the quality log, lineage, catalog and data dictionary |
-| `uv run python -m demos.demo3_erasure` | Erase one reviewer, purge, register, prove the guard |
-| `uv run python -m pytest -q` | Full suite; integration tests need the container running |
-| `uv run python -m pytest -m "not integration" -q` | Unit tests only, no Docker required |
-
-## What this guarantees
-
-- **Atomic commits.** A failed write leaves the table at its previous version.
-- **Schema evolution on append.** `schema_mode="merge"` adds new columns without rewriting old
-  partitions; pre-change rows hold NULL, never a fabricated default.
-- **Upserts with an audit trail.** MERGE against a stable key, with before/after values read back
-  through time travel.
-- **Deletion that is real.** `DELETE` removes a row from the current version; `VACUUM` removes it
-  from history as well.
-- **Erasure that survives the next batch.** A registered subject key is filtered out during ingest,
-  so a later snapshot republishing the person does not restore them.
-- **Enforced constraints.** A write violating a table constraint is rejected and the table's
-  version does not advance.
-- **Reproducibility.** Every snapshot is content-addressed; `uv.lock` pins every dependency.
-
-## Limitations
-
-- **Single writer.** `AWS_S3_ALLOW_UNSAFE_RENAME` is enabled because SeaweedFS does not provide the
-  atomic rename Delta assumes. A commit is a copy-then-delete, and concurrent writers can corrupt a
-  table. The pipeline assumes one process writes at a time.
-- **No authentication.** SeaweedFS runs with a plain-HTTP S3 endpoint and dummy credentials. It is
-  for local use and must not be exposed.
-- **Eight-gigabyte working set.** `reviews.csv.gz` is large; read it through DuckDB, never pandas.
-- **Time travel and deletion are in tension.** The vacuum that makes a deletion permanent also
-  destroys the history you may want to query. Choose per table.
-- **Price is not uniformly present.** Analyses over price describe the priced subset; the
-  `priced_share` column is there to keep that visible.
-- **Inside Airbnb is a third-party scrape.** It reflects what the site showed at scrape time, not
-  a platform export.
-
-## Data licence and attribution
-
-Listing data is published by [Inside Airbnb](https://insideairbnb.com/get-the-data/) under
-**Creative Commons Attribution 4.0 International (CC BY 4.0)**. Attribution is required. The
-licence covers the compilation; it does not grant rights over host-written text or photographs.
-
-The snapshots contain personal data — host names, reviewer names and identifiers, and precise
-coordinates. Do not publish person-level rows, and do not attempt re-identification.
+Données [Inside Airbnb](https://insideairbnb.com/get-the-data/), licence **CC BY 4.0**. Aucune
+ligne individuelle ni aucun nom de personne n'est publié.
