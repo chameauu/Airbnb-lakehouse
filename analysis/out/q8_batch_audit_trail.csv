@@ -1,0 +1,5 @@
+batch_id,manifest_sha256,sha256_matches_silver,bronze_version,bronze_committed_at,silver_version,silver_committed_at,silver_rows,quarantined_rows,rejected_pct
+2025-12-12,77a69068a7de,True,0,2026-12-04 21:22:36,0,2026-12-04 21:22:45,10835,0,0.0
+2026-03-19,fad074e51a34,True,1,2026-12-04 21:22:36,0,2026-12-04 21:22:45,6498,5,0.08
+2026-06-15,e67b01d8b46e,True,2,2026-12-04 21:22:37,0,2026-12-04 21:22:45,10366,3,0.03
+2026-09-16,6ea5cc10880d,True,3,2026-12-04 21:22:37,0,2026-12-04 21:22:45,10344,268,2.53

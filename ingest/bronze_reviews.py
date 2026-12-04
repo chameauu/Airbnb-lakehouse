@@ -1,15 +1,11 @@
-"""Bronze for reviews — volume, and the only genuinely person-level table.
+"""Bronze ingest for reviews: the largest table, and the only one about people.
 
-Reviews are ingested to bronze only. They are not modelled in silver or gold: no analysis
-in the current plan needs them, and modelling them would delay the demos. What they buy
-here is concrete:
+Every column stays text, as for listings. Reviewers listed in the erasure register are
+dropped before writing (see `ingest.erasure`).
 
-* the lakehouse actually holds the 254 MB the volume claim rests on;
-* OPTIMIZE / Z-order (demo 6) gets a table big enough for the measurement to be real;
-* art. 17 erasure (demo 3) targets `reviewer_id` / `reviewer_name`, and demo 3 must erase
-  from every layer — loading this after demo 3 would mean redoing it.
-
-Every column stays VARCHAR, exactly like listings.
+The table is used by:
+* silver/reviews, which removes the duplicates between snapshots;
+* demo 3, which erases a reviewer.
 
 Run: uv run python -m ingest.bronze_reviews
 """
@@ -26,10 +22,10 @@ import duckdb
 from deltalake import DeltaTable, write_deltalake
 
 from ingest.erasure import filter_suppressed
-from ingest.storage import STORAGE
+from ingest.storage import STORAGE, lake_uri
 
 FROZEN = Path("data/frozen")
-URI = "s3://lakehouse/bronze/reviews"
+URI = lake_uri("bronze/reviews")
 
 
 def sha256_of(path: Path, chunk: int = 1 << 20) -> str:
@@ -79,8 +75,8 @@ def main() -> int:
         ingested = datetime.now(UTC).isoformat(timespec="seconds")
         import pyarrow as pa
 
-        # Suppression belongs here, not in a demo: an erased reviewer is re-published by the
-        # next quarterly snapshot, and ingesting them again silently undoes article 17.
+        # Drop erased reviewers here: the next snapshot publishes them again, and
+        # writing them back would undo the erasure.
         table, suppressed = filter_suppressed(table, key_column="reviewer_id")
 
         table = table.append_column("_source_file", pa.array([src.name] * table.num_rows))

@@ -1,14 +1,13 @@
-"""Demo 6 — compaction and Z-order, with the effect measured rather than asserted.
+"""Demo 6: compaction and Z-order, with the effect measured.
 
-Two questions, answered with numbers:
+* Compaction: many small files are rewritten into a few large ones. We count files before
+  and after.
+* Z-order: rows sorted on a column let the engine skip files that cannot match a filter. We
+  first write a badly ordered copy, otherwise there is no difference to show.
 
-* **Compaction.** A table written in many small files is rewritten into few large ones. We
-  measure the file count before and after.
-* **Z-order.** Rows clustered on a column let the engine skip files whose statistics cannot
-  match a filter. We deliberately write a *mis-clustered* copy first, because on a well-ordered
-  file the effect is invisible — and a demo that shows no difference proves nothing.
+Writes assets/demo6_optimize_zorder/{baseline,compacted,zorder}.txt.
 
-Artefacts: assets/demo6/{baseline,compacted,zorder}.txt
+Run: uv run python -m demos.demo6_optimize_zorder
 """
 
 from __future__ import annotations
@@ -22,36 +21,27 @@ import duckdb
 import pyarrow.compute as pc
 from deltalake import DeltaTable, write_deltalake
 
-SOURCE = "s3://lakehouse/bronze/reviews"
-BATCH = "2025-12-12"
-COMPACT_URI = "s3://lakehouse/scratch/demo6_compact"
-ZORDER_URI = "s3://lakehouse/scratch/demo6_zorder"
-CONTROL_URI = "s3://lakehouse/scratch/demo6_control"
-OUT = Path("assets/demo6")
+from ingest.storage import STORAGE, lake_uri
 
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
+SOURCE = lake_uri("bronze/reviews")
+BATCH = "2025-12-12"
+COMPACT_URI = lake_uri("scratch/demo6_compact")
+ZORDER_URI = lake_uri("scratch/demo6_zorder")
+CONTROL_URI = lake_uri("scratch/demo6_control")
+OUT = Path("assets/demo6_optimize_zorder")
 
 
 def file_stats(uri: str) -> tuple[int, int]:
-    """File count and total bytes, read from the Delta log rather than the filesystem."""
+    """File count and total bytes, read from the Delta log."""
     dt = DeltaTable(uri, storage_options=STORAGE)
     sizes = [int(v) for v in dt.get_add_actions().column("size_bytes").to_pylist()]
     return len(sizes), sum(sizes)
 
 
 def files_covering(uri: str, column: str, value: str) -> tuple[int, int]:
-    """How many files could possibly match a filter, judged by per-file min/max statistics.
+    """Count the files that could match a filter, using each file's min/max statistics.
 
-    This is the metric Z-order is meant to move: fewer files whose value range covers the
-    target means fewer files the engine has to open at all.
+    Z-order should lower this number: fewer files to open.
     """
     dt = DeltaTable(uri, storage_options=STORAGE)
     actions = dt.get_add_actions(flatten=True)

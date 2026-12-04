@@ -1,4 +1,4 @@
-"""Integration tests: require SeaweedFS on localhost:8333.
+"""Integration tests: need SeaweedFS on localhost:8333.
 
 Run: uv run pytest -m integration
 """
@@ -12,22 +12,14 @@ import pytest
 from deltalake import DeltaTable, write_deltalake
 from deltalake.exceptions import DeltaError
 
-pytestmark = pytest.mark.integration
+from ingest.storage import STORAGE, lake_uri
 
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
+pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
 def uri() -> str:
-    return f"s3://lakehouse/tests/{uuid.uuid4().hex}"
+    return lake_uri(f"tests/{uuid.uuid4().hex}")
 
 
 def sample(price: int, listing_id: int, batch: str) -> pa.Table:

@@ -1,0 +1,11 @@
+DEMO 2 — indicator after the correction
+version        1
+listings       6499
+priced         5584
+median price   296.77 EUR
+total asking   2006811.17 EUR
+delta total    +492.97 EUR (expected +492.97)
+median         296.75 -> 296.77 EUR — six rows in 6,498 barely move a median, which is why the total is the indicator that shows the correction
+
+time travel to v0: total asking 2006318.20 EUR, median 296.75 EUR
+the old version still shows the pre-correction numbers; the merge is auditable rather than destructive

@@ -1,13 +1,11 @@
-"""The validity rules, defined once.
+"""The data quality rules, defined once.
 
-Silver uses these to quarantine rows; the governance report uses the same list to count what each
-rule rejects on its own. Keeping two copies would let the log disagree with the pipeline, which is
-the one thing a quality log must never do.
+Silver uses them to send bad rows to quarantine; the governance report uses them to count
+what each rule rejects.
 
-A rule is `(name, predicate_sql)`. The predicate is evaluated against a bronze-shaped row — every
-column text — so it must cast before comparing. Rules are ordered: silver reports the *first*
-rule a row breaks, while the governance log counts each rule independently, because a rule that
-never fires alone is untested rather than satisfied.
+A rule is `(name, predicate_sql)`. The predicate runs on a bronze row, where every column is
+text, so it casts before comparing. Silver records the first rule a row breaks; the report
+counts each rule on its own.
 """
 
 from __future__ import annotations
@@ -64,10 +62,10 @@ MEANING: dict[str, str] = {
 
 
 def first_match_case(column_map: dict[str, str] | None = None) -> str:
-    """The `CASE` expression silver uses: the first rule a row breaks, or NULL.
+    """The SQL `CASE` that returns the first rule a row breaks, or NULL.
 
-    `column_map` allows renaming a column in the surrounding query, e.g. reading a silver table
-    where `id` is already `listing_id`.
+    `column_map` renames columns when the query reads a table with other names, for example
+    `listing_id` instead of `id`.
     """
     lines = ["CASE"]
     for name, predicate in RULES:

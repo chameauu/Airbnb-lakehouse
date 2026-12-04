@@ -1,7 +1,6 @@
 DEMO 2 — indicator before the correction
-table          s3://lakehouse/scratch/demo2_silver
-batch          2026-03-19
-version        13
+silver table   s3://lakehouse-final/scratch/demo2_silver  (scratch copy of batch 2026-03-19)
+version        0
 listings       6498
 priced         5583
 median price   296.75 EUR

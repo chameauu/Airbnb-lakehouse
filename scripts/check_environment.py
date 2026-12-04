@@ -1,13 +1,12 @@
-"""Gate 0 capability matrix.
+"""Check that the environment works before running the pipeline.
 
-Answers, before any pipeline code is written:
-  1. Can delta-rs 1.6.6 write and read a Delta table on SeaweedFS?
-  2. Does `alter.add_constraint` actually reject a violating write
-     (version must NOT advance)?
-  3. What is the real `optimize.z_order` signature?
-  4. Can DuckDB read the same Delta table?
+Four checks:
+  1. delta-rs can write and read a Delta table on SeaweedFS;
+  2. a CHECK constraint rejects a bad write, and the version does not change;
+  3. `optimize.z_order` is available;
+  4. DuckDB can read the same Delta table.
 
-Run: uv run python scripts/spike_capabilities.py
+Run: uv run python -m scripts.check_environment
 """
 
 from __future__ import annotations
@@ -20,17 +19,9 @@ import duckdb
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
+from ingest.storage import STORAGE, lake_uri
 
-URI = "s3://lakehouse/bronze/capability_probe"
+URI = lake_uri("bronze/capability_probe")
 
 results: list[tuple[str, bool, str]] = []
 
@@ -114,7 +105,7 @@ except Exception:
     )
 
 # ------------------------------------------------------------------- summary
-print("\n--- Gate 0 matrix ---")
+print("\n--- Environment checks ---")
 for name, ok, _ in results:
     print(f"{'PASS' if ok else 'FAIL'}  {name}")
 

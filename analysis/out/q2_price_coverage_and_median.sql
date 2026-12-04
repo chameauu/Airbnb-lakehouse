@@ -6,4 +6,4 @@ SELECT _batch_id AS snapshot,
                median(price)                                     AS median_price_eur
         FROM silver
         GROUP BY 1, 2
-        ORDER BY 1, median_price_eur DESC NULLS LAST
+        ORDER BY 1, median_price_eur DESC NULLS LAST, neighbourhood

@@ -7,4 +7,4 @@ SELECT _batch_id AS snapshot,
                      / count(*), 1)                              AS never_available_pct
         FROM silver
         GROUP BY 1, 2
-        ORDER BY 1, avg_available_days DESC
+        ORDER BY 1, avg_available_days DESC, neighbourhood

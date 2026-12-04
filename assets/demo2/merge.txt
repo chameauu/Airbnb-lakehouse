@@ -1,4 +1,0 @@
-DEMO 2 — MERGE
-source rows    6
-merge metrics  {'num_source_rows': 6, 'num_target_rows_inserted': 1, 'num_target_rows_updated': 5, 'num_target_rows_deleted': 0, 'num_target_rows_copied': 6493, 'num_output_rows': 6499, 'num_target_files_scanned': 1, 'num_target_files_skipped_during_scan': 0, 'num_target_files_added': 1, 'num_target_files_removed': 1, 'execution_time_ms': 55, 'scan_time_ms': 23, 'rewrite_time_ms': 4}
-version        13 -> 14

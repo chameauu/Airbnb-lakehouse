@@ -280,6 +280,7 @@ Types come from the schemas; the notes are the parts a schema cannot express.
 | `p25_price` | PrimitiveType("decimal(12,2)") |  |
 | `p75_price` | PrimitiveType("decimal(12,2)") |  |
 | `mean_price` | PrimitiveType("double") |  |
+| `_source_sha256` | PrimitiveType("string") | sha256 of the source file; a change in this value marks a corrected batch |
 
 ## `gold/host_concentration`
 
@@ -294,6 +295,7 @@ Types come from the schemas; the notes are the parts a schema cannot express.
 | `per_host` | PrimitiveType("double") |  |
 | `pro_host_listings` | PrimitiveType("long") |  |
 | `pro_share` | PrimitiveType("double") |  |
+| `_source_sha256` | PrimitiveType("string") | sha256 of the source file; a change in this value marks a corrected batch |
 
 ## `gold/availability_pressure`
 
@@ -309,6 +311,7 @@ Types come from the schemas; the notes are the parts a schema cannot express.
 | `median_available_days` | PrimitiveType("double") |  |
 | `never_available` | PrimitiveType("long") |  |
 | `almost_always` | PrimitiveType("long") |  |
+| `_source_sha256` | PrimitiveType("string") | sha256 of the source file; a change in this value marks a corrected batch |
 
 ## `gold/license_compliance`
 
@@ -322,6 +325,7 @@ Types come from the schemas; the notes are the parts a schema cannot express.
 | `listings` | PrimitiveType("long") |  |
 | `with_license` | PrimitiveType("long") |  |
 | `license_share` | PrimitiveType("double") |  |
+| `_source_sha256` | PrimitiveType("string") | sha256 of the source file; a change in this value marks a corrected batch |
 
 ## `gold/review_velocity`
 
@@ -337,6 +341,52 @@ Types come from the schemas; the notes are the parts a schema cannot express.
 | `reviews_per_listing` | PrimitiveType("double") |  |
 | `never_reviewed` | PrimitiveType("long") |  |
 | `avg_rating` | PrimitiveType("double") |  |
+| `_source_sha256` | PrimitiveType("string") | sha256 of the source file; a change in this value marks a corrected batch |
+
+## `meta/quality_log`
+
+**Grain.** one row per snapshot per validity rule.
+
+| column | type | notes |
+|---|---|---|
+| `batch_id` | PrimitiveType("string") |  |
+| `rule` | PrimitiveType("string") |  |
+| `evaluated` | PrimitiveType("long") |  |
+| `violations` | PrimitiveType("long") |  |
+| `violation_pct` | PrimitiveType("double") |  |
+| `quarantined` | PrimitiveType("long") |  |
+| `generated_at` | PrimitiveType("timestamp_ntz") |  |
+
+## `meta/lineage`
+
+**Grain.** one row per commit of every table, with its source.
+
+| column | type | notes |
+|---|---|---|
+| `target_table` | PrimitiveType("string") |  |
+| `target_layer` | PrimitiveType("string") |  |
+| `target_version` | PrimitiveType("long") |  |
+| `committed_at` | PrimitiveType("timestamp_ntz") |  |
+| `operation` | PrimitiveType("string") |  |
+| `predicate` | PrimitiveType("string") |  |
+| `rows_written` | PrimitiveType("long") |  |
+| `source_table` | PrimitiveType("string") |  |
+| `source_version` | PrimitiveType("long") |  |
+| `source_detail` | PrimitiveType("string") |  |
+| `source_version_method` | PrimitiveType("string") |  |
+
+## `governance/erasure_register`
+
+**Grain.** one row per erasure request.
+
+| column | type | notes |
+|---|---|---|
+| `subject_key` | PrimitiveType("string") |  |
+| `table_name` | PrimitiveType("string") |  |
+| `rows_removed` | PrimitiveType("long") |  |
+| `files_purged` | PrimitiveType("long") |  |
+| `request_reference` | PrimitiveType("string") |  |
+| `erased_at` | PrimitiveType("string") |  |
 
 ## Known gaps
 

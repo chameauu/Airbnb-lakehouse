@@ -1,10 +1,9 @@
-"""Demo 1 — schema evolution between two bronze batches.
+"""Demo 1: schema evolution between two bronze batches.
 
-Shows the five columns that appeared when the 2026-03 release landed, using the table's own
-version history rather than a written claim, and then answers the question the assignment
-actually asks: why NULL and not 0 for the earlier batch.
+Shows the five columns added by the 2026-03 snapshot, read from the table's version history,
+and why the older batch holds NULL in them, not 0.
 
-Writes assets/demo1/{before,after}.txt.
+Writes assets/demo1_schema_evolution/{before,after}.txt.
 
 Run: uv run python -m demos.demo1_schema_evolution
 """
@@ -16,18 +15,11 @@ from pathlib import Path
 import duckdb
 from deltalake import DeltaTable
 
-URI = "s3://lakehouse/bronze/listings"
-OUT = Path("assets/demo1")
+from ingest.storage import STORAGE, lake_uri
 
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
+URI = lake_uri("bronze/listings")
+OUT = Path("assets/demo1_schema_evolution")
+
 
 NEW_COLUMNS = [
     "price_quote_checkin_date",

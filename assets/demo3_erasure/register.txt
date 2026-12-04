@@ -1,0 +1,11 @@
+DEMO 3 — erasure register (append-only, one entry per request)
+entries for this subject   1
+subject_key        e42da0edc9da2bfa796b9136564759a493e1dc8e5e5b6f5de501376c5caf38ad
+erased_at          2026-12-04T21:22:59+00:00
+table_name         bronze/reviews,silver/reviews
+rows_removed       5  (bronze 4 + silver 1)
+files_purged       5
+request_reference  DEMO-ERASURE-001
+
+the register is itself personal data, so the identifier is stored as a salted hash
+and the name is never read, let alone written

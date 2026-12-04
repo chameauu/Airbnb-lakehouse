@@ -1,5 +1,0 @@
-DEMO 3 — the same row, still readable in the old version
-reading version    16
-subject rows       4
-this is the point: a DELETE hides a row, it does not erase it. Anyone who can
-read an old version can still see the person.

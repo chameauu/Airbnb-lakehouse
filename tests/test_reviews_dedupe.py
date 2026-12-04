@@ -1,14 +1,10 @@
-"""Contract tests for silver/reviews — the deduplicated review population.
+"""Tests for silver/reviews: one row per review id.
 
-The source re-publishes the whole review history in every snapshot, so bronze holds 2,078,940
-rows for 604,786 real reviews. These tests assert the deduplication is total and that the lost
-row count is accounted for, so a regression in silver cannot quietly inflate a review metric.
+Each snapshot republishes the whole review history, so bronze holds 2,078,940 rows for
+604,786 reviews. These tests check that silver keeps each review once.
 
-Marked integration: they read the tables from SeaweedFS.
-
-They skip when the lake has not been built — CI runs the integration job on a bare SeaweedFS
-with no data in it, and a missing table there is an environment fact, not a regression. A skip
-is only allowed for "table absent"; any other failure still fails.
+Marked integration: they read the tables from SeaweedFS. They are skipped when the tables do
+not exist yet (for example in CI, where the lake is empty); any other error still fails.
 """
 
 from __future__ import annotations
@@ -17,10 +13,10 @@ import pytest
 from deltalake import DeltaTable
 from deltalake.exceptions import TableNotFoundError
 
-from ingest.storage import STORAGE
+from ingest.storage import STORAGE, lake_uri
 
-BRONZE = "s3://lakehouse/bronze/reviews"
-SILVER = "s3://lakehouse/silver/reviews"
+BRONZE = lake_uri("bronze/reviews")
+SILVER = lake_uri("silver/reviews")
 
 pytestmark = pytest.mark.integration
 
@@ -53,7 +49,7 @@ def test_occurrences_account_for_every_bronze_row():
 
 
 def test_duplication_is_real_and_large():
-    """Guards the finding itself: if this ever stops being true, the docs are wrong."""
+    """Bronze really holds many duplicate reviews."""
     bronze_rows = _count(BRONZE)
     distinct = _count(SILVER)
     assert bronze_rows > distinct, "bronze must hold duplicated reviews; dumps are cumulative"

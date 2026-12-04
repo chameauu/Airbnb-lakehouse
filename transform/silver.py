@@ -1,18 +1,14 @@
-"""Silver — cast once, deduplicate, quarantine what fails a rule.
+"""Silver listings: cast the types, remove duplicates, quarantine bad rows.
 
-Bronze keeps every value as text on purpose. Silver is the only place a cast happens.
+Bronze keeps every value as text; silver is the only place where types are cast.
 
-Two different questions are answered by two different tables, because they are not the
-same question:
+Two kinds of rows leave the main table:
 
-* **Validity** — is this row well formed? A row with no `id`, impossible coordinates or
-  no `minimum_nights` cannot be trusted at all, so it leaves the clean table and goes to
-  quarantine with the rule it broke.
-* **Usability for pricing** — a row can be perfectly valid and still carry no price.
-  Inside Airbnb withholds `price` for many Amsterdam listings (all of the 2025-12
-  snapshot). Those rows are not errors and must not sit in a quarantine table, which
-  would corrupt the rejection rate: they go to `listing_prices_excluded` with an
-  `_exclusion_reason`, and the validity rate stays honest at 0.72%.
+* Invalid rows (no `id`, impossible coordinates, no `minimum_nights`) go to quarantine with
+  the rule they broke.
+* Valid rows without a price go to `listing_prices_excluded` with a reason. Inside Airbnb
+  hides the price of many listings (all of the 2025-12 snapshot). These are not errors, so
+  they are kept out of quarantine and the invalid rate stays correct (0.72%).
 
 Run: uv run python -m transform.silver
 """
@@ -28,15 +24,15 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from deltalake import DeltaTable, write_deltalake
 
-from ingest.storage import STORAGE
+from ingest.storage import STORAGE, lake_uri
 from transform.rules import first_match_case
 
-BRONZE = "s3://lakehouse/bronze/listings"
-SILVER = "s3://lakehouse/silver/listings"
-QUARANTINE = "s3://lakehouse/silver/listings_quarantine"
-PRICES = "s3://lakehouse/silver/listing_prices"
-PRICES_EXCLUDED = "s3://lakehouse/silver/listing_prices_excluded"
-NEIGHBOURHOOD = "s3://lakehouse/silver/dim_neighbourhood"
+BRONZE = lake_uri("bronze/listings")
+SILVER = lake_uri("silver/listings")
+QUARANTINE = lake_uri("silver/listings_quarantine")
+PRICES = lake_uri("silver/listing_prices")
+PRICES_EXCLUDED = lake_uri("silver/listing_prices_excluded")
+NEIGHBOURHOOD = lake_uri("silver/dim_neighbourhood")
 
 RULE_SQL = first_match_case()
 
@@ -91,10 +87,9 @@ def build(con: duckdb.DuckDBPyConnection, sql: str) -> tuple:
 
 
 def write_neighbourhood(con: duckdb.DuckDBPyConnection) -> None:
-    """The reference dimension: one row per neighbourhood, rebuilt from the whole of silver.
+    """Rebuild the neighbourhood table: one row per neighbourhood, from all of silver.
 
-    It is small and derived, so it is replaced each run rather than appended — unlike the
-    fact tables, where re-appending a batch would duplicate it.
+    It is small, so it is replaced on each run instead of appended.
     """
     try:
         table = DeltaTable(SILVER, storage_options=STORAGE).to_pyarrow_table()
@@ -137,9 +132,8 @@ def table_rows(uri: str) -> int:
 def batch_shas(uri: str) -> dict[str, str]:
     """batch_id -> its source sha256, read from a Delta table. Empty if the table is absent.
 
-    Comparing hashes and not just ids means a source file corrected and re-published under the
-    same snapshot date is detected and reprocessed. An id-only check would silently keep the
-    stale rows, which is the one failure mode that would make "incremental" a lie.
+    Comparing hashes, not just batch ids, catches a source file that was corrected and
+    published again under the same date.
     """
     try:
         table = DeltaTable(uri, storage_options=STORAGE).to_pyarrow_table(

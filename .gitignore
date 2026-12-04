@@ -28,3 +28,13 @@ logs/
 
 # Working records (plans, council transcripts, templates) — never shipped
 docss/
+
+!.env.example
+
+# DuckDB serving copy for dashboards (regenerated, never committed)
+*.duckdb
+*.duckdb.wal
+
+# Internal working notes, kept local
+AGENTS.md
+notes/

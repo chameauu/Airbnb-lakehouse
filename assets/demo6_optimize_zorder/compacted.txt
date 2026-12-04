@@ -1,0 +1,5 @@
+DEMO 6a — after compact()
+rows           518585
+files          4
+bytes          56,589,797
+optimize       {'numFilesAdded': 4, 'numFilesRemoved': 135, 'filesAdded': '{"avg":14147449.25,"max":18809128,"min":619634,"totalFiles":4,"totalSize":56589797}', 'filesRemoved': '{"avg":743729.6592592592,"max":1028228,"min":398781,"totalFiles":135,"totalSize":100403504}', 'partitionsOptimized': 1, 'numBatches': 135, 'totalConsideredFiles': 135, 'totalFilesSkipped': 0, 'preserveInsertionOrder': True, 'plannerStrategy': 'preserveLocality', 'preservedStableOrder': True, 'maxBinSpanFiles': 45}

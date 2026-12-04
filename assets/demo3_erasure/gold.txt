@@ -1,0 +1,6 @@
+DEMO 3 — gold
+gold tables reading a reviews table   none
+gold/review_velocity aggregates the listing-level number_of_reviews count the
+platform publishes, not person-level reviews. No gold partition holds the subject,
+so there is nothing to recompute. If a gold table ever read silver/reviews, the
+erasure would have to rewrite its affected partitions with a predicate overwrite.

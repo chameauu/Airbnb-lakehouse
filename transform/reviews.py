@@ -1,14 +1,10 @@
-"""Reviews as a deduplicated table, because the source dumps are cumulative.
+"""Silver reviews: one row per review id.
 
-Inside Airbnb publishes the whole review history in every quarterly snapshot. Ingesting four
-snapshots therefore stores the same review up to four times: 2,078,940 rows, but only 604,786
-distinct review ids. Bronze keeps all of them — it must store what the file contains — and this
-module does the deduplication that any count needs.
+Inside Airbnb publishes the whole review history in every snapshot, so four snapshots hold
+2,078,940 rows for 604,786 reviews. Bronze keeps them all; this module removes the duplicates.
 
-The result is one row per review id, with the snapshots it appeared in. That is more useful than
-a plain `DISTINCT`: `first_seen_batch` and `last_seen_batch` show which snapshot introduced the
-row and when it stopped being republished, and `occurrences` makes the duplication visible instead
-of hiding it.
+Each review also gets `first_seen_batch`, `last_seen_batch` and `occurrences`, which show
+which snapshots published it.
 
 Run: uv run python -m transform.reviews
 """
@@ -20,10 +16,10 @@ import sys
 import duckdb
 from deltalake import DeltaTable, write_deltalake
 
-from ingest.storage import STORAGE
+from ingest.storage import STORAGE, lake_uri
 
-BRONZE = "s3://lakehouse/bronze/reviews"
-SILVER = "s3://lakehouse/silver/reviews"
+BRONZE = lake_uri("bronze/reviews")
+SILVER = lake_uri("silver/reviews")
 
 
 def main() -> int:

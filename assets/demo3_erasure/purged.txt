@@ -1,0 +1,16 @@
+DEMO 3 — VACUUM
+retention_hours=0, dry_run=False, enforce_retention_duration=False
+
+[bronze/reviews]  scratch copy s3://lakehouse-final/scratch/demo3_bronze_reviews
+files planned      10
+files removed      10
+re-reading v4      FileNotFoundError: Object at location scratch/demo3_bronze_reviews/part-00003-1cac3efe-12b4-4395-a244-8e32e327eef8-c000.snappy.parquet not found
+
+[silver/reviews]  scratch copy s3://lakehouse-final/scratch/demo3_silver_reviews
+files planned      3
+files removed      3
+re-reading v4      FileNotFoundError: Object at location scratch/demo3_silver_reviews/part-00000-7462c2da-b3fb-4a94-97dc-9778fa7bd0f4-c000.snappy.parquet not found
+
+both defaults had to be overridden: dry_run defaults to True and would delete
+nothing, and enforce_retention_duration defaults to True and refuses under 7 days.
+The history that held the person is gone from both layers.

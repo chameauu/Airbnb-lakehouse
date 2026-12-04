@@ -23,7 +23,7 @@ target-version = "py311"
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-"scripts/spike_capabilities.py" = ["E501"]
+"scripts/check_environment.py" = ["E501"]
 # The governance report writes long prose lines straight into markdown; wrapping them in the
 # source would make the documents harder to read than the line limit is worth.
 "governance/report.py" = ["E501"]

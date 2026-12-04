@@ -1,9 +1,9 @@
-"""Demo 4 — a CHECK constraint must refuse a violating write atomically.
+"""Demo 4: a CHECK constraint refuses a bad write, and nothing is written.
 
-The claim under test is not "the constraint exists" but "no row is written and the table
-does not advance a version". Both are measured here, before and after the attempt.
+Checks two things before and after the attempt: no row is added, and the table version does
+not change.
 
-Writes assets/demo4/{before,after,error}.txt.
+Writes assets/demo4_constraint_atomicity/{before,after,error}.txt.
 
 Run: uv run python -m demos.demo4_constraint_atomicity
 """
@@ -15,18 +15,10 @@ from pathlib import Path
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 
-URI = "s3://lakehouse/scratch/demo4_constrained"
-OUT = Path("assets/demo4")
+from ingest.storage import STORAGE, lake_uri
 
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
+URI = lake_uri("scratch/demo4_constrained")
+OUT = Path("assets/demo4_constraint_atomicity")
 
 
 def frame(prices: list[int]) -> pa.Table:

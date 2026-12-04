@@ -1,0 +1,15 @@
+DEMO 3 — before erasure
+subject            [redacted in this artefact; only its salted hash is stored]
+
+[bronze/reviews]  scratch copy s3://lakehouse-final/scratch/demo3_bronze_reviews
+version            4
+total rows         2078940
+subject rows       4
+
+[silver/reviews]  scratch copy s3://lakehouse-final/scratch/demo3_silver_reviews
+version            4
+total rows         604786
+subject rows       1
+
+bronze holds one row per snapshot that re-published the review; silver holds one
+row per distinct review, so the two counts differ for the same person.

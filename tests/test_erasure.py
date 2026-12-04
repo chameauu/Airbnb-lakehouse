@@ -1,7 +1,6 @@
-"""Contract tests for ingest.erasure — the suppression path article 17 actually relies on.
+"""Tests for ingest.erasure: the register and the ingest filter.
 
-Marked integration: they need SeaweedFS on :8333. Each test uses a unique scratch register so
-a failed run cannot pollute the real one.
+Marked integration: they need SeaweedFS on :8333. Each test uses its own scratch register.
 """
 
 from __future__ import annotations
@@ -12,12 +11,13 @@ import pyarrow as pa
 import pytest
 
 from ingest import erasure
+from ingest.storage import lake_uri
 
 pytestmark = pytest.mark.integration
 
 
 def _scratch_register(monkeypatch) -> str:
-    uri = f"s3://lakehouse/scratch/register_test_{uuid.uuid4().hex[:8]}"
+    uri = lake_uri(f"scratch/register_test_{uuid.uuid4().hex[:8]}")
     monkeypatch.setenv("LAKEHOUSE_REGISTER_URI", uri)
     return uri
 
@@ -60,10 +60,23 @@ def test_suppression_drops_registered_rows_only(monkeypatch):
 
 def test_no_register_means_no_suppression(monkeypatch):
     monkeypatch.setenv("LAKEHOUSE_PII_SALT", "unit-test-salt")
-    monkeypatch.setenv(
-        "LAKEHOUSE_REGISTER_URI", f"s3://lakehouse/scratch/absent_{uuid.uuid4().hex[:8]}"
-    )
+    monkeypatch.setenv("LAKEHOUSE_REGISTER_URI", lake_uri(f"scratch/absent_{uuid.uuid4().hex[:8]}"))
     table = pa.table({"reviewer_id": pa.array(["1", "2"], pa.string())})
     kept, dropped = erasure.filter_suppressed(table)
     assert dropped == 0
     assert kept.num_rows == 2
+
+
+def test_register_is_idempotent_per_request(monkeypatch):
+    """Re-running an erasure must not add a second register entry for the same request."""
+    monkeypatch.setenv("LAKEHOUSE_PII_SALT", "unit-test-salt")
+    _scratch_register(monkeypatch)
+    key = erasure.subject_key("999")
+    for _ in range(2):
+        erasure.register_erasure(
+            subject_key_value=key,
+            table_name="bronze/reviews,silver/reviews",
+            rows_removed=3,
+            request_reference="TEST-IDEMPOTENT",
+        )
+    assert erasure.register_entries(key) == 1

@@ -24,6 +24,9 @@ jobs:
       - name: Install from lockfile
         run: uv sync --frozen --group dev
 
+      - name: Configuration from the template
+        run: cp .env.example .env
+
       - name: Ruff lint
         run: uv run ruff check .
 
@@ -43,6 +46,9 @@ jobs:
       - name: Install from lockfile
         run: uv sync --frozen --group dev
 
+      - name: Configuration from the template
+        run: cp .env.example .env
+
       - name: Unit tests
         run: uv run python -m pytest -m "not integration"
 
@@ -59,6 +65,9 @@ jobs:
       - name: Install from lockfile
         run: uv sync --frozen --group dev
 
+      - name: Configuration from the template
+        run: cp .env.example .env
+
       - name: Start SeaweedFS
         run: |
           docker run -d --name seaweedfs -p 8333:8333 \
@@ -72,7 +81,7 @@ jobs:
           curl -sf -X PUT http://127.0.0.1:8333/lakehouse
 
       - name: Capability spike
-        run: uv run python scripts/spike_capabilities.py
+        run: uv run python -m scripts.check_environment
 
       - name: Integration tests
         run: uv run python -m pytest -m integration
@@ -93,5 +102,8 @@ jobs:
 
       - name: Install from lockfile
         run: uv sync --frozen --group dev
+
+      - name: Configuration from the template
+        run: cp .env.example .env
 
       - uses: pre-commit/action@v3.0.1

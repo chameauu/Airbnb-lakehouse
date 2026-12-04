@@ -1,28 +1,28 @@
-TRANSACTION LOG — s3://lakehouse/bronze/listings
+TRANSACTION LOG — s3://lakehouse-final/bronze/listings
 
 Versions are the table's own clock. Each entry below is one commit.
 
 version 0
   operation    : WRITE
-  timestamp    : 2026-12-01 21:50:54 UTC
+  timestamp    : 2026-12-04 21:22:36 UTC
   mode         : Append
   partitionBy  : ["_batch_id"]
 
 version 1
   operation    : WRITE
-  timestamp    : 2026-12-01 21:51:30 UTC
+  timestamp    : 2026-12-04 21:22:36 UTC
   mode         : Append
   partitionBy  : ["_batch_id"]
 
 version 2
   operation    : WRITE
-  timestamp    : 2026-12-01 21:51:31 UTC
+  timestamp    : 2026-12-04 21:22:37 UTC
   mode         : Append
   partitionBy  : ["_batch_id"]
 
 version 3
   operation    : WRITE
-  timestamp    : 2026-12-01 21:54:17 UTC
+  timestamp    : 2026-12-04 21:22:37 UTC
   mode         : Append
   partitionBy  : ["_batch_id"]
 

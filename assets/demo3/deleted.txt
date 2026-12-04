@@ -1,5 +1,0 @@
-DEMO 3 — after DELETE from the current version
-version            16 -> 17
-subject rows now   0
-total rows         2078936  (expected 2078936)
-the row is gone from the current version, and nothing else moved

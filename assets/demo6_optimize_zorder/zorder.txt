@@ -1,0 +1,18 @@
+DEMO 6b — Z-order against a compaction-only control
+filter            listing_id = 50383849
+matching rows     5314
+
+control  s3://lakehouse-final/scratch/demo6_control
+  files           4  (59,469,967 bytes)
+  files covering  4 of 4
+  scan            14.3 ms (median of 3)
+
+z-ordered s3://lakehouse-final/scratch/demo6_zorder
+  files           2  (56,606,284 bytes)
+  files covering  1 of 2
+  scan            7.8 ms (median of 3)
+  z_order         {'numFilesAdded': 2, 'numFilesRemoved': 4, 'filesAdded': '{"avg":28303142.0,"max":32663860,"min":23942424,"totalFiles":2,"totalSize":56606284}', 'filesRemoved': '{"avg":14859465.25,"max":18546279,"min":3893869,"totalFiles":4,"totalSize":59437861}', 'partitionsOptimized': 1, 'numBatches': 64, 'totalConsideredFiles': 4, 'totalFilesSkipped': 0, 'preserveInsertionOrder': False, 'plannerStrategy': 'zOrder', 'preservedStableOrder': False, 'maxBinSpanFiles': 4}
+
+speed-up          1.83x
+both arms were written and compacted identically; only the clustering differs,
+so the difference in files covering the filter is attributable to z_order alone

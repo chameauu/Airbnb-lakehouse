@@ -1,23 +1,19 @@
-"""Erasure suppression — the part that must live in the pipeline, not in a demo.
+"""Erasure register: keep erased people out of every future ingest.
 
-Article 17 is not a `DELETE`. A delete removes rows from the current version; the next
-snapshot re-publishes the same person, and the pipeline ingests them again. Suppression has
-to happen *at ingest*, before the rows are written, or the erasure is undone by the next
-quarterly batch.
+A DELETE removes rows today, but the next snapshot publishes the same person again. So the
+rows must be dropped at ingest, before they are written.
 
-This module is the single source of truth for:
+This module provides:
 
-* ``subject_key`` — a salted hash of the platform identifier. The register never holds the
-  identifier itself, because the register is personal data too.
-* ``register_erasure`` — append a row to the erasure register.
-* ``suppressed_keys`` — read the register and return the set of hashed keys to drop.
-* ``filter_suppressed`` — apply it to an Arrow table during ingest.
+* ``subject_key``: a salted hash of the platform id. The register never stores the id.
+* ``register_erasure``: add a row to the erasure register.
+* ``suppressed_keys``: the set of erased keys.
+* ``filter_suppressed``: drop those keys from an Arrow table during ingest.
 
-The salt is read from the ``LAKEHOUSE_PII_SALT`` environment variable. A hard-coded salt is
-a fake: anyone with the repository could re-derive every hash. When the variable is absent,
-the module still works but says so on stderr, so a demo run is never silently unsalted.
+The salt comes from the ``LAKEHOUSE_PII_SALT`` environment variable. Without it, the module
+still works but prints a warning.
 
-Run: nothing. Imported by ``ingest.bronze_reviews`` and ``demos.demo3_erasure``.
+Used by ``ingest.bronze_reviews`` and ``demos.demo3_erasure``.
 """
 
 from __future__ import annotations
@@ -30,13 +26,13 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from deltalake import DeltaTable, write_deltalake
 
-from ingest.storage import STORAGE
+from ingest.storage import STORAGE, lake_uri
 
-_DEFAULT_REGISTER = "s3://lakehouse/governance/erasure_register"
+_DEFAULT_REGISTER = lake_uri("governance/erasure_register")
 
 
 def register_uri() -> str:
-    """The erasure register location; overridable so tests never write the real one."""
+    """Location of the erasure register; tests can change it to use a scratch one."""
     return os.environ.get("LAKEHOUSE_REGISTER_URI", _DEFAULT_REGISTER)
 
 
@@ -45,7 +41,7 @@ _salt_warned = False
 
 
 def salt() -> str:
-    """The salt used for subject keys, from the environment where possible."""
+    """The salt for subject keys, read from the environment."""
     global _salt_warned
     value = os.environ.get("LAKEHOUSE_PII_SALT")
     if value:
@@ -80,13 +76,24 @@ def register_erasure(
     rows_removed: int,
     request_reference: str,
     files_purged: int = 0,
-) -> None:
-    """Append one row to the erasure register.
+) -> bool:
+    """Add one row to the erasure register; return False if this request is already there.
 
-    The register records what was erased and when. It is append-only: an erasure is a fact
-    about the lakehouse, and rewriting the log of erasures would defeat the audit.
+    The register is append-only: rows are never changed or removed. Running the same request
+    again (same subject key and reference) does not add a second row.
     """
     from datetime import UTC, datetime
+
+    if _exists(register_uri()):
+        existing = DeltaTable(register_uri(), storage_options=STORAGE).to_pyarrow_table(
+            columns=["subject_key", "request_reference"]
+        )
+        if (subject_key_value, request_reference) in zip(
+            existing.column("subject_key").to_pylist(),
+            existing.column("request_reference").to_pylist(),
+            strict=True,
+        ):
+            return False
 
     row = pa.table(
         {
@@ -105,6 +112,17 @@ def register_erasure(
         schema_mode="merge",
         storage_options=STORAGE,
     )
+    return True
+
+
+def register_entries(subject_key_value: str) -> int:
+    """How many register rows name this subject key. Zero when no register exists yet."""
+    if not _exists(register_uri()):
+        return 0
+    table = DeltaTable(register_uri(), storage_options=STORAGE).to_pyarrow_table(
+        columns=["subject_key"]
+    )
+    return table.column("subject_key").to_pylist().count(subject_key_value)
 
 
 def suppressed_keys() -> set[str]:
@@ -118,8 +136,7 @@ def suppressed_keys() -> set[str]:
 def filter_suppressed(table: pa.Table, key_column: str = "reviewer_id") -> tuple[pa.Table, int]:
     """Drop rows whose subject key is in the register.
 
-    Returns the filtered table and the number of rows dropped, so the ingest log can state
-    that suppression happened rather than leaving it implicit.
+    Returns the filtered table and the number of rows dropped, so the ingest log can show it.
     """
     keys = suppressed_keys()
     if not keys or table.num_rows == 0:

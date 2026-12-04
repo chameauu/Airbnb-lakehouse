@@ -1,11 +1,11 @@
-"""Bronze ingest — raw truth, one partition per snapshot.
+"""Bronze ingest for listings: raw data, one partition per snapshot.
 
-Rules enforced here (see AGENTS.md §5):
-  * every source column stays VARCHAR — no casts, no dedupe, no filtering;
-  * the 85-vs-90 column difference must survive into the table (demo 1 depends on it);
-  * one append per `_batch_id`, and re-running a batch is a no-op.
+Rules:
+  * every source column stays text: no casts, no dedupe, no filtering;
+  * the 85 vs 90 column difference between snapshots stays visible (demo 1 uses it);
+  * one append per `_batch_id`; running the same batch again does nothing.
 
-Run: uv run python -m ingest.bronze            # all batches missing
+Run: uv run python -m ingest.bronze            # every batch not yet loaded
      uv run python -m ingest.bronze --batch 2025-12-12
 """
 
@@ -21,10 +21,9 @@ import duckdb
 import pyarrow as pa
 from deltalake import DeltaTable, write_deltalake
 
-from ingest.storage import STORAGE
+from ingest.storage import STORAGE, lake_uri
 
-BUCKET = "lakehouse"
-URI = f"s3://{BUCKET}/bronze/listings"
+URI = lake_uri("bronze/listings")
 MANIFEST = Path("data/manifest.csv")
 FROZEN = Path("data/frozen")
 

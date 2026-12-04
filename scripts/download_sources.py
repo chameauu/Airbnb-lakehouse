@@ -1,13 +1,12 @@
-"""Stage 0 — freeze the source snapshots.
+"""Download the source files once and record their sha256.
 
-Downloads listings.csv.gz and reviews.csv.gz for every Amsterdam snapshot,
-records bytes + sha256 in manifest.csv, and never re-downloads a file that
-already matches its recorded hash.
+Downloads listings.csv.gz and reviews.csv.gz for each Amsterdam snapshot, writes bytes and
+sha256 to manifest.csv, and skips a file that already matches its recorded hash.
 
-Whitelist note: Inside Airbnb's archive is a rolling 12-month window, so this
-is the only irreversible step in the project.
+Inside Airbnb keeps only the last twelve months online, so older snapshots may no longer be
+downloadable.
 
-Run: uv run python scripts/freeze_source.py
+Run: uv run python -m scripts.download_sources
 """
 
 from __future__ import annotations

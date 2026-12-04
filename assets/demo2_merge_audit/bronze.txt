@@ -1,0 +1,10 @@
+DEMO 2 — the correction lands in bronze as its own batch
+bronze table   s3://lakehouse-final/scratch/demo2_bronze  (scratch copy of batch 2026-03-19)
+version        0 -> 1
+operation      WRITE Append
+_batch_id      2026-03-19-corr1
+_corrects_batch_id  2026-03-19  (new column, added by schema evolution)
+_source_file   corrections/2026-03-19-corr1.csv
+_source_sha256 081b24a6cc1a141351cdeb78651013235a4ecbae38086746d01df43365c0c40f
+rows           6  (5 corrected prices, 1 omitted listing)
+all text       True  — bronze stays raw: the price arrives as '$331.10'

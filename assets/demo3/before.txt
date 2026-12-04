@@ -1,7 +1,0 @@
-DEMO 3 — before erasure
-table              s3://lakehouse/scratch/demo3_reviews
-batches            all four snapshots
-version            16
-total rows         2078940
-subject rows       4
-subject            [redacted in this artefact]

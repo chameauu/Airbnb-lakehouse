@@ -1,14 +1,14 @@
-"""Governance artefacts, generated from the lake rather than written by hand.
+"""Governance reports, generated from the lake.
 
-Four outputs, all derived from what actually exists on disk:
+Four outputs:
 
-* `quality_log` — every validity rule, counted independently, per batch. A rule that fires nowhere
-  is shown firing nowhere; that is the finding, not a gap to hide.
-* `lineage` — each table's Delta history: version, timestamp, operation, and the parameters and
-  metrics the commit recorded.
-* `catalog` — table, layer, rows, columns, partition key, current version, location.
-* `data_dictionary` — column names and types straight from the schema, plus the grain, the null
-  policy and the known gaps that make the numbers readable.
+* `quality_log`: how many rows break each rule, per batch;
+* `lineage`: each table's Delta history (version, time, operation, parameters, metrics);
+* `catalog`: each table's layer, rows, columns, partition key, version and location;
+* `data_dictionary`: column names and types from the schema, with notes on grain and nulls.
+
+The quality log and the lineage are also saved as Delta tables, `meta/quality_log` and
+`meta/lineage`, so they can be queried like any other table.
 
 Run: uv run python -m governance.report
 """
@@ -21,48 +21,72 @@ from pathlib import Path
 
 import duckdb
 import pyarrow as pa
-from deltalake import DeltaTable
+from deltalake import DeltaTable, write_deltalake
 
-from ingest.storage import STORAGE
+from ingest.erasure import register_uri
+from ingest.storage import STORAGE, lake_uri
 from transform.rules import MEANING, RULES
 
 OUT = Path("governance/out")
+META_QUALITY = lake_uri("meta/quality_log")
+META_LINEAGE = lake_uri("meta/lineage")
+MANIFEST = Path("data/manifest.csv")
+
+# Which table each table is built from. A bronze table is built from frozen files, recorded per
+# batch from the manifest rather than as a table edge.
+SOURCES: dict[str, str] = {
+    "silver/listings": "bronze/listings",
+    "silver/listings_quarantine": "bronze/listings",
+    "silver/listing_prices": "bronze/listings",
+    "silver/listing_prices_excluded": "bronze/listings",
+    "silver/dim_neighbourhood": "silver/listings",
+    "silver/reviews": "bronze/reviews",
+    "gold/price_by_neighbourhood": "silver/listings",
+    "gold/host_concentration": "silver/listings",
+    "gold/availability_pressure": "silver/listings",
+    "gold/license_compliance": "silver/listings",
+    "gold/review_velocity": "silver/listings",
+}
+RAW_FILES = {"bronze/listings": "listings.csv.gz", "bronze/reviews": "reviews.csv.gz"}
+# Operations that read a source. DELETE, VACUUM, OPTIMIZE and constraint changes rewrite or
+# remove files of the table itself and have no upstream.
+READS_SOURCE = {"WRITE", "MERGE", "CREATE TABLE", "CREATE OR REPLACE TABLE", "UPDATE"}
 
 TABLES: list[tuple[str, str, str]] = [
     # (layer, uri, grain)
-    ("bronze", "s3://lakehouse/bronze/listings", "one row per listing per snapshot"),
+    ("bronze", lake_uri("bronze/listings"), "one row per listing per snapshot"),
     (
         "bronze",
-        "s3://lakehouse/bronze/reviews",
+        lake_uri("bronze/reviews"),
         "one row per review, per snapshot that re-published it",
     ),
     (
         "silver",
-        "s3://lakehouse/silver/listings",
+        lake_uri("silver/listings"),
         "one row per listing per snapshot, valid rows only",
     ),
-    ("silver", "s3://lakehouse/silver/listings_quarantine", "one rejected listing per snapshot"),
+    ("silver", lake_uri("silver/listings_quarantine"), "one rejected listing per snapshot"),
     (
         "silver",
-        "s3://lakehouse/silver/listing_prices",
+        lake_uri("silver/listing_prices"),
         "one listing per snapshot carrying a parseable price",
     ),
     (
         "silver",
-        "s3://lakehouse/silver/listing_prices_excluded",
+        lake_uri("silver/listing_prices_excluded"),
         "one valid listing per snapshot with no price",
     ),
-    ("silver", "s3://lakehouse/silver/dim_neighbourhood", "one row per neighbourhood"),
+    ("silver", lake_uri("silver/dim_neighbourhood"), "one row per neighbourhood"),
     (
         "silver",
-        "s3://lakehouse/silver/reviews",
+        lake_uri("silver/reviews"),
         "one row per distinct review id, across all snapshots",
     ),
-    ("gold", "s3://lakehouse/gold/price_by_neighbourhood", "one neighbourhood per snapshot"),
-    ("gold", "s3://lakehouse/gold/host_concentration", "one row per snapshot"),
-    ("gold", "s3://lakehouse/gold/availability_pressure", "one neighbourhood per snapshot"),
-    ("gold", "s3://lakehouse/gold/license_compliance", "one neighbourhood per snapshot"),
-    ("gold", "s3://lakehouse/gold/review_velocity", "one room type per snapshot"),
+    ("gold", lake_uri("gold/price_by_neighbourhood"), "one neighbourhood per snapshot"),
+    ("gold", lake_uri("gold/host_concentration"), "one row per snapshot"),
+    ("gold", lake_uri("gold/availability_pressure"), "one neighbourhood per snapshot"),
+    ("gold", lake_uri("gold/license_compliance"), "one neighbourhood per snapshot"),
+    ("gold", lake_uri("gold/review_velocity"), "one room type per snapshot"),
 ]
 
 COLUMN_NOTES: dict[str, str] = {
@@ -82,15 +106,17 @@ COLUMN_NOTES: dict[str, str] = {
 
 
 def table_rows(uri: str) -> int:
-    """Row count without reading the data: the per-file `num_records` in the log."""
+    """Row count read from the Delta log, without reading the data."""
     actions = DeltaTable(uri, storage_options=STORAGE).get_add_actions(flatten=False)
     table = pa.table(actions)
     return sum(int(value) for value in table.column("num_records").to_pylist())
 
 
 def write_quality_log(con: duckdb.DuckDBPyConnection) -> int:
-    """Count each rule on its own, per batch. Independent counts are the point: a rule that only
-    ever fires as part of a chain is still untested."""
+    """Count each rule on its own, per batch.
+
+    Rules are counted separately so that each one is tested, not only the first one a row breaks.
+    """
     select = ",\n           ".join(
         f"count(*) FILTER (WHERE {predicate}) AS {name}" for name, predicate in RULES
     )
@@ -148,11 +174,168 @@ def write_quality_log(con: duckdb.DuckDBPyConnection) -> int:
     return len(rows)
 
 
+def table_path(uri: str) -> str:
+    return uri.split(f"{lake_uri('')}")[-1].lstrip("/")
+
+
+def commit_times(uri: str) -> list[tuple[int, int, dict]]:
+    """(version, timestamp ms, entry) for every commit, oldest first."""
+    entries = DeltaTable(uri, storage_options=STORAGE).history()
+    return sorted(((e["version"], e["timestamp"], e) for e in entries), key=lambda t: t[0])
+
+
+def rows_written(metrics: dict) -> int | None:
+    for key in ("numOutputRows", "num_output_rows", "num_added_rows", "numAddedRows"):
+        if key in metrics:
+            return int(metrics[key])
+    return None
+
+
+def write_meta_quality(con: duckdb.DuckDBPyConnection) -> int:
+    """Write meta/quality_log: one row per (batch, rule).
+
+    `violations` counts the rule on its own in bronze. `quarantined` counts the rows silver
+    quarantined under that rule (the first rule a row breaks). Both are kept because they
+    answer different questions.
+    """
+    union = " UNION ALL ".join(
+        f"SELECT _batch_id AS batch_id, '{name}' AS rule, count(*) AS evaluated, "
+        f"count(*) FILTER (WHERE {predicate}) AS violations FROM bronze GROUP BY 1"
+        for name, predicate in RULES
+    )
+    con.register(
+        "quarantine",
+        DeltaTable(
+            lake_uri("silver/listings_quarantine"), storage_options=STORAGE
+        ).to_pyarrow_table(columns=["_batch_id", "_rule"]),
+    )
+    generated = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+    table = con.sql(
+        f"""
+        WITH v AS ({union}),
+        q AS (SELECT _batch_id AS batch_id, _rule AS rule, count(*) AS quarantined
+              FROM quarantine GROUP BY 1, 2)
+        SELECT v.batch_id, v.rule, v.evaluated::BIGINT AS evaluated,
+               v.violations::BIGINT AS violations,
+               round(100.0 * v.violations / v.evaluated, 4) AS violation_pct,
+               coalesce(q.quarantined, 0)::BIGINT AS quarantined,
+               TIMESTAMP '{generated}' AS generated_at
+        FROM v LEFT JOIN q ON q.batch_id = v.batch_id AND q.rule = v.rule
+        ORDER BY 1, 2
+        """
+    ).to_arrow_table()
+    write_deltalake(
+        META_QUALITY, table, mode="overwrite", schema_mode="overwrite", storage_options=STORAGE
+    )
+    return table.num_rows
+
+
+def write_meta_lineage() -> int:
+    """Write meta/lineage: one row per commit of every table, with its source.
+
+    Delta does not record which source version a write read, so `source_version` is the
+    latest source version committed before the write; `source_version_method` says so.
+    Bronze commits list the source files of the batch, with their sha256 from the manifest.
+    """
+    manifest = {}
+    with MANIFEST.open(newline="") as fh:
+        for r in csv.DictReader(fh):
+            manifest[(r["snapshot"], r["file"])] = r["sha256"]
+
+    rows: list[dict] = []
+    for layer, uri, _ in TABLES:
+        name = table_path(uri)
+        source = SOURCES.get(name)
+        source_commits = commit_times(lake_uri(source)) if source else []
+        previous: set[str] = set()
+        for version, stamp, entry in commit_times(uri):
+            operation = entry.get("operation", "?")
+            params = entry.get("operationParameters") or {}
+            base = {
+                "target_table": name,
+                "target_layer": layer,
+                "target_version": version,
+                "committed_at": datetime.fromtimestamp(stamp / 1000, UTC).replace(tzinfo=None),
+                "operation": operation,
+                "predicate": params.get("predicate"),
+                "rows_written": rows_written(entry.get("operationMetrics") or {}),
+                "source_table": None,
+                "source_version": None,
+                "source_detail": None,
+                "source_version_method": None,
+            }
+            if name in RAW_FILES:
+                batches = set(
+                    DeltaTable(uri, version=version, storage_options=STORAGE)
+                    .to_pyarrow_table(columns=["_batch_id"])
+                    .column("_batch_id")
+                    .unique()
+                    .to_pylist()
+                )
+                for batch in sorted(batches - previous):
+                    sha = manifest.get((batch, RAW_FILES[name]))
+                    rows.append(
+                        base
+                        | {
+                            "source_table": f"frozen/{batch}/{RAW_FILES[name]}",
+                            "source_detail": f"sha256 {sha}" if sha else "not in manifest",
+                            "source_version_method": "file first visible in this version",
+                        }
+                    )
+                if not batches - previous:
+                    rows.append(base)
+                previous = batches
+                continue
+            if source and operation in READS_SOURCE:
+                upstream = [v for v, t, _ in source_commits if t <= stamp]
+                base |= {
+                    "source_table": source,
+                    "source_version": upstream[-1] if upstream else None,
+                    "source_version_method": "latest source commit at or before this commit",
+                }
+            rows.append(base)
+
+    schema = pa.schema(
+        [
+            ("target_table", pa.string()),
+            ("target_layer", pa.string()),
+            ("target_version", pa.int64()),
+            ("committed_at", pa.timestamp("us")),
+            ("operation", pa.string()),
+            ("predicate", pa.string()),
+            ("rows_written", pa.int64()),
+            ("source_table", pa.string()),
+            ("source_version", pa.int64()),
+            ("source_detail", pa.string()),
+            ("source_version_method", pa.string()),
+        ]
+    )
+    table = pa.Table.from_pylist(rows, schema=schema)
+    write_deltalake(
+        META_LINEAGE, table, mode="overwrite", schema_mode="overwrite", storage_options=STORAGE
+    )
+    return table.num_rows
+
+
+def meta_tables() -> list[tuple[str, str, str]]:
+    """The metadata tables for the catalog and dictionary; the register only if it exists."""
+    tables = [
+        ("meta", META_QUALITY, "one row per snapshot per validity rule"),
+        ("meta", META_LINEAGE, "one row per commit of every table, with its source"),
+    ]
+    try:
+        DeltaTable(register_uri(), storage_options=STORAGE)
+        tables.append(("meta", register_uri(), "one row per erasure request"))
+    except Exception:
+        pass
+    return tables
+
+
 def write_lineage() -> int:
     blocks = ["# Lineage", "", "Generated from each table's Delta transaction log.", ""]
     for layer, uri, grain in TABLES:
         table = DeltaTable(uri, storage_options=STORAGE)
-        blocks.append(f"## `{uri.split('lakehouse/')[1]}`")
+        blocks.append(f"## `{table_path(uri)}`")
         blocks.append("")
         blocks.append(f"- layer: **{layer}**")
         blocks.append(f"- grain: {grain}")
@@ -192,9 +375,9 @@ def write_catalog() -> None:
         "| table | layer | rows | columns | partitioned by | version |",
         "|---|---|---|---|---|---|",
     ]
-    for layer, uri, _ in TABLES:
+    for layer, uri, _ in TABLES + meta_tables():
         table = DeltaTable(uri, storage_options=STORAGE)
-        name = uri.split("lakehouse/")[1]
+        name = table_path(uri)
         fields = len(table.schema().fields)
         partition = ", ".join(table.metadata().partition_columns) or "—"
         lines.append(
@@ -225,9 +408,9 @@ def write_data_dictionary() -> None:
         "Types come from the schemas; the notes are the parts a schema cannot express.",
         "",
     ]
-    for _layer, uri, grain in TABLES:
+    for _layer, uri, grain in TABLES + meta_tables():
         table = DeltaTable(uri, storage_options=STORAGE)
-        name = uri.split("lakehouse/")[1]
+        name = table_path(uri)
         lines += [f"## `{name}`", "", f"**Grain.** {grain}.", ""]
         lines.append("| column | type | notes |")
         lines.append("|---|---|---|")
@@ -262,18 +445,22 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.execute("SET TimeZone = 'UTC'")
-    bronze = DeltaTable("s3://lakehouse/bronze/listings", storage_options=STORAGE)
+    bronze = DeltaTable(lake_uri("bronze/listings"), storage_options=STORAGE)
     con.register("bronze", bronze.to_pyarrow_table())
 
     batches = write_quality_log(con)
+    quality_rows = write_meta_quality(con)
     con.close()
+    lineage_rows = write_meta_lineage()
     write_lineage()
     write_catalog()
     write_data_dictionary()
 
     print(f"quality_log       {batches} batches x {len(RULES)} rules -> {OUT}/quality_log.md")
+    print(f"meta/quality_log  {quality_rows} rows -> {META_QUALITY}")
+    print(f"meta/lineage      {lineage_rows} rows -> {META_LINEAGE}")
     print(f"lineage           {len(TABLES)} tables -> {OUT}/lineage.md")
-    print(f"catalog           {len(TABLES)} tables -> {OUT}/catalog.md")
+    print(f"catalog           {len(TABLES) + len(meta_tables())} tables -> {OUT}/catalog.md")
     print(f"data_dictionary   {len(TABLES)} tables -> {OUT}/data_dictionary.md")
     return 0
 

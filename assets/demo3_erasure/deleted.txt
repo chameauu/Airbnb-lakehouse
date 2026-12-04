@@ -1,0 +1,13 @@
+DEMO 3 — after DELETE from the current version
+
+[bronze/reviews]  scratch copy s3://lakehouse-final/scratch/demo3_bronze_reviews
+version            4 -> 5
+subject rows now   0
+total rows         2078936  (expected 2078936)
+
+[silver/reviews]  scratch copy s3://lakehouse-final/scratch/demo3_silver_reviews
+version            4 -> 5
+subject rows now   0
+total rows         604785  (expected 604785)
+
+the rows are gone from the current version of both tables, and nothing else moved

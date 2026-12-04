@@ -1,0 +1,9 @@
+DEMO 2 — typed by silver's SQL, then MERGE into silver
+rule violations    0  (the same six rules silver applies)
+merge key          (listing_id, _batch_id of the batch corrected)
+source rows        6
+updated            5
+inserted           1
+silver version     0 -> 1  (MERGE)
+merge metrics      {'num_source_rows': 6, 'num_target_rows_inserted': 1, 'num_target_rows_updated': 5, 'num_target_rows_deleted': 0, 'num_target_rows_copied': 6493, 'num_output_rows': 6499, 'num_target_files_scanned': 1, 'num_target_files_skipped_during_scan': 0, 'num_target_files_added': 1, 'num_target_files_removed': 1, 'execution_time_ms': 46, 'scan_time_ms': 23, 'rewrite_time_ms': 3}
+lineage            every corrected row now carries _source_sha256 081b24a6cc1a…: True

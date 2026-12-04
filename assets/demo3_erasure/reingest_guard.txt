@@ -3,4 +3,3 @@ rows still in the source   4
 rows surviving the guard   0
 the next snapshot of the same source still contains this person. Without a
 register applied at ingest, the erasure silently undoes itself on the next load.
-The register stores a salted hash, never the identifier itself.

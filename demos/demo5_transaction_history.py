@@ -1,10 +1,8 @@
-"""Demo 5 — read the transaction log and explain it.
+"""Demo 5: read the Delta transaction log of bronze/listings.
 
-The Delta log is the audit trail: every version, what operation produced it, when, and how
-much data moved. This walks bronze/listings and prints it, plus the parts a deck usually
-leaves out — the commit info and the per-version metrics.
+For each version: the operation, its time, its parameters and how much data it moved.
 
-Writes assets/demo5/history.txt.
+Writes assets/demo5_transaction_history/history.txt.
 
 Run: uv run python -m demos.demo5_transaction_history
 """
@@ -18,18 +16,11 @@ from pathlib import Path
 
 from deltalake import DeltaTable
 
-URI = "s3://lakehouse/bronze/listings"
-OUT = Path("assets/demo5")
+from ingest.storage import STORAGE, lake_uri
 
-STORAGE = {
-    "AWS_ACCESS_KEY_ID": "any",
-    "AWS_SECRET_ACCESS_KEY": "any",
-    "AWS_REGION": "us-east-1",
-    "AWS_ENDPOINT_URL": "http://localhost:8333",
-    "AWS_ALLOW_HTTP": "true",
-    "AWS_S3_ADDRESSING_STYLE": "path",
-    "AWS_S3_ALLOW_UNSAFE_RENAME": "true",
-}
+URI = lake_uri("bronze/listings")
+OUT = Path("assets/demo5_transaction_history")
+
 
 INTERESTING_METRICS = (
     "numFiles",
