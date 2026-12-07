@@ -145,7 +145,7 @@ Code source : \url{https://github.com/chameauu/Airbnb-lakehouse}
   \begin{itemize}[label=--]
     \item \textbf{delta-rs} : toutes les écritures (MERGE, VACUUM, OPTIMIZE) ;
     \item \textbf{DuckDB} : lectures et calculs SQL ;
-    \item \textbf{Apache Superset} : tableaux de bord, sur une copie \cmd{lake.duckdb}.
+    \item \textbf{Apache Superset} : tableau de bord, sur une copie \cmd{serving/lake.duckdb}.
   \end{itemize}
 \end{itemize}
 
@@ -330,40 +330,54 @@ La démo 4 affiche volontairement une \cmd{DeltaError} : c'est normal, elle mont
 refusée. Les résultats sont écrits dans \cmd{analysis/out/}, \cmd{governance/out/} et
 \cmd{assets/}.
 
-\section{Tableaux de bord avec Apache Superset}
+\section{Tableau de bord Apache Superset}
 
 Superset ne lit pas Delta Lake directement. Le projet lui prépare donc une copie de la couche
-gold dans un fichier DuckDB, \cmd{lake.duckdb}, à la racine du dépôt :
+gold dans un fichier DuckDB, \cmd{serving/lake.duckdb}, puis démarre Superset dans un conteneur
+qui charge le tableau de bord \emph{Amsterdam Short-Term Rentals · Market Monitor}, décrit dans
+\cmd{dashboards/superset/dashboard.py}.
+
+\textbf{Configuration.} Ajouter au fichier \cmd{.env} une clé secrète et un mot de passe
+administrateur, générés chacun avec la commande ci-dessous :
+
+\begin{terminal}
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+\end{terminal}
+
+\begin{terminal}[.env]
+SUPERSET_SECRET_KEY=...
+SUPERSET_ADMIN_PASSWORD=...
+\end{terminal}
+
+\textbf{Démarrage.}
 
 \begin{terminal}
 uv run python -m analysis.export_duckdb
+docker compose up -d --build superset
 \end{terminal}
+
+La première construction de l'image prend quelques minutes. Ouvrir ensuite
+\cmd{http://localhost:8088}, se connecter en \cmd{admin}, puis ouvrir
+\emph{Dashboards $\rightarrow$ Amsterdam Short-Term Rentals · Market Monitor}.
 
 \begin{tabularx}{\linewidth}{@{}lX@{}}
 \toprule
-\textbf{Contenu de \cmd{lake.duckdb}} & \textbf{Usage dans un tableau de bord} \\
+\textbf{Onglet} & \textbf{Contenu} \\
 \midrule
-\cmd{gold\_*} (5 tables) & prix par quartier, concentration des hôtes, disponibilité,
-licences, rythme des avis \\
-\cmd{meta\_quality\_log}, \cmd{meta\_lineage} & qualité et lignage des données \\
-\cmd{dash\_snapshot\_kpis} (vue) & une ligne par instantané : annonces, hôtes, part des
-multi-hôtes, part des annonces avec prix, part jamais disponible, part avec licence \\
-\cmd{export\_info} & version Delta de chaque table copiée \\
+Market overview & six indicateurs clés avec tendance et écart au snapshot précédent ; offre,
+ratios de structure, prix demandé, disponibilité \\
+Neighbourhoods & prix médian et tableau de synthèse par quartier, prix par quartier et par
+snapshot, prix contre disponibilité \\
+Supply \& demand & stock inactif, répartition des annonces, types de logement, demande mesurée
+par les avis \\
+Data quality \& lineage & violations des règles, version Delta de chaque table, lignage des
+commits \\
 \bottomrule
 \end{tabularx}
 
-\textbf{Connexion depuis Superset.} Le pilote \cmd{duckdb-engine} doit être installé dans
-l'environnement de Superset. Dans Superset, ajouter une base de données avec l'URI SQLAlchemy :
-
-\begin{terminal}[URI]
-duckdb:////chemin/absolu/vers/lake.duckdb?access_mode=read_only
-\end{terminal}
-
-Le chemin est celui que voit Superset : si Superset tourne dans un conteneur, c'est le chemin du
-fichier monté dans ce conteneur. Le fichier est une copie en lecture seule : relancer l'export
-après chaque mise à jour de gold. Le registre des effacements n'est jamais exporté.
-
-% Les commandes d'installation et de lancement de Superset seront ajoutées ici.
+Le fichier est monté en lecture seule dans le conteneur : Superset ne peut rien écrire dans les
+données. Après chaque mise à jour de gold, relancer l'export puis
+\cmd{docker compose restart superset}. Le registre des effacements n'est jamais exporté.
 
 \section{Vérifier l'installation}
 
@@ -371,9 +385,10 @@ après chaque mise à jour de gold. Le registre des effacements n'est jamais exp
 uv run python -m pytest -q
 \end{terminal}
 
-Attendu : \textbf{27 tests réussis} (11 unitaires, 16 d'intégration ; ceux d'intégration
-nécessitent le conteneur de l'étape 4). Sans Docker, \cmd{uv run python -m pytest -m "not
-integration" -q} lance les 11 tests unitaires.
+Attendu : \textbf{36 tests réussis} (20 unitaires, 16 d'intégration ; ceux d'intégration
+nécessitent le conteneur de l'étape 4, et 3 des tests unitaires lisent
+\cmd{serving/lake.duckdb}, ignorés tant que l'export n'a pas été lancé). Sans Docker,
+\cmd{uv run python -m pytest -m "not integration" -q} lance les tests unitaires.
 
 \section{Dépannage}
 
@@ -394,8 +409,8 @@ Les erreurs les plus fréquentes :
 \section{Repartir de zéro}
 
 \begin{terminal}
-docker compose down -v
-rm -rf data/frozen lake.duckdb
+docker compose --profile dashboards down -v
+rm -rf data/frozen serving
 \end{terminal}
 
 \cmd{docker compose down -v} supprime le volume SeaweedFS, donc toutes les tables. Reprendre
@@ -403,8 +418,8 @@ ensuite à l'étape 4.
 
 \section{Conclusion}
 
-Si les 27 tests passent, l'installation est terminée et l'environnement est identique à celui
+Si les 36 tests passent, l'installation est terminée et l'environnement est identique à celui
 de l'équipe. Pour comprendre le projet lui-même (couches, analyses, démonstrations), lire le
-\cmd{README.md} du dépôt ; pour les tableaux de bord, partir de \cmd{lake.duckdb} (section~4).
+\cmd{README.md} du dépôt ; pour le tableau de bord, voir la section \og Tableau de bord Apache Superset \fg.
 
 \end{document}

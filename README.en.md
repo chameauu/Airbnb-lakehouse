@@ -11,7 +11,7 @@
 ![Superset](https://img.shields.io/badge/Superset-dashboards-20A6C9?logo=apachesuperset&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![uv](https://img.shields.io/badge/uv-0.12.17-DE5FE9?logo=uv&logoColor=white)
-![tests](https://img.shields.io/badge/tests-27%20passed-2EA44F?logo=pytest&logoColor=white)
+![tests](https://img.shields.io/badge/tests-36%20passed-2EA44F?logo=pytest&logoColor=white)
 ![data](https://img.shields.io/badge/data-CC%20BY%204.0-lightgrey)
 
 [Français](README.md) · **English**
@@ -34,9 +34,10 @@ history and optimisation.
 3. [The analyses: DuckDB and Apache Arrow](#3-the-analyses-duckdb-and-apache-arrow)
 4. [Governance](#4-governance)
 5. [The six demos](#5-the-six-demos)
-6. [Project layout](#6-project-layout)
-7. [Installation guide](#7-installation-guide)
-8. [Project limits](#8-project-limits)
+6. [The dashboard](#6-the-dashboard)
+7. [Project layout](#7-project-layout)
+8. [Installation guide](#8-installation-guide)
+9. [Project limits](#9-project-limits)
 
 ## 1. Architecture and layers
 
@@ -53,7 +54,7 @@ layers of Delta tables, stored in SeaweedFS, a local S3 started by Docker.
 - 🥇 **Gold: data that answers questions.** Five business aggregates per batch. When a batch
   arrives or is corrected, only its partition is recomputed.
 
-A copy of gold, `lake.duckdb`, feeds the Apache Superset dashboards.
+A copy of gold, `serving/lake.duckdb`, feeds the Apache Superset dashboard (section 6).
 
 ## 2. The role of Delta Lake
 
@@ -206,12 +207,51 @@ check does not pass, and saves its before/after evidence to `assets/<name>/`.
 
 ![Demo 6 — OPTIMIZE and Z-order](docs/images/demos/demo6_optimize_zorder.en.png)
 
-## 6. Project layout
+## 6. The dashboard
+
+**Amsterdam Short-Term Rentals · Market Monitor** is an Apache Superset dashboard on top of
+gold. It is defined as code in `dashboards/superset/dashboard.py` (datasets, saved metrics, 23
+charts, layout, filters) and loaded each time the container starts: nothing is set up by
+clicking, and a restart serves exactly what the file describes.
+
+![Market overview tab](docs/images/dashboard/market_overview.png)
+
+| Tab | What it answers |
+|---|---|
+| **Market overview** | Six headline indicators with their trend and the change since the previous snapshot; supply, market-structure ratios, asking price and availability over time |
+| **Neighbourhoods** | Median price per neighbourhood, a scorecard (price quartiles, priced share, licence coverage), price by neighbourhood and snapshot, price against availability |
+| **Supply & demand** | Inactive stock per neighbourhood, where the listings are, room-type mix and review-based demand |
+| **Data quality & lineage** | Rule violations per snapshot, the Delta version behind every chart, every commit with the version it read |
+
+Three filters (snapshot, neighbourhood, room type) act only on the charts they make sense for.
+The snapshot defaults to the latest batch; trend charts always show every snapshot.
+
+- **One semantic layer.** Four virtual datasets join the gold tables and carry certified saved
+  metrics. Ratios are computed from summed counts (`SUM(priced) / SUM(listings)`), so they stay
+  correct at any aggregation; prices are formatted in EUR, and a missing price stays a gap.
+- **Read-only.** Superset reads `serving/lake.duckdb` through `duckdb-engine`, from a folder
+  mounted read-only. The Delta tables stay the source of truth.
+- **Tested.** `tests/test_dashboard.py` checks the layout and the filter scopes and runs every
+  chart's query on the exported file. `dashboards/superset/capture.py` opens each tab in a
+  headless browser, fails on any chart error and produces the pictures on this page.
+
+<details>
+<summary>The other three tabs</summary>
+
+![Neighbourhoods tab](docs/images/dashboard/neighbourhoods.png)
+
+![Supply and demand tab](docs/images/dashboard/supply_demand.png)
+
+![Data quality and lineage tab](docs/images/dashboard/data_quality_lineage.png)
+
+</details>
+
+## 7. Project layout
 
 ```
 Airbnb-lakehouse/
 ├── README.md, README.en.md    this document (French, English)
-├── docker-compose.yml         SeaweedFS, the local S3 storage
+├── docker-compose.yml         SeaweedFS (local S3) and Superset
 ├── pyproject.toml, uv.lock    pinned Python dependencies
 ├── .env.example               configuration template (copy to .env)
 ├── data/manifest.csv          URL, size and sha256 of every source file
@@ -222,16 +262,17 @@ Airbnb-lakehouse/
 ├── transform/                 silver and gold layers, validity rules
 ├── analysis/
 │   ├── scenarios.py           the 8 analyses
-│   ├── export_duckdb.py       lake.duckdb copy for Superset
+│   ├── export_duckdb.py       serving/lake.duckdb copy for Superset
 │   └── out/                   results: q1 … q8 (.sql, .csv, .md)
+├── dashboards/superset/       the dashboard as code, its image and provisioning
 ├── demos/                     the 6 demos
 ├── assets/                    demo evidence, one folder per demo
 ├── governance/                quality, lineage, catalog; generated documents in out/
-├── tests/                     27 unit and integration tests
-└── docs/                      installation guide, architecture diagram, demo pictures
+├── tests/                     36 unit and integration tests
+└── docs/                      installation guide, diagrams, demo and dashboard pictures
 ```
 
-## 7. Installation guide
+## 8. Installation guide
 
 Tested on Ubuntu 26.04.1 LTS; Windows 10/11 goes through WSL 2. Minimum: 4 cores, 8 GB of RAM, 3 GB of free disk, Internet access.
 
@@ -333,17 +374,35 @@ Demo 4 prints a `DeltaError` on purpose: the rejected write is what it demonstra
 **Step 9: verify**
 
 ```bash
-uv run python -m pytest -q                 # expected: 27 passed
+uv run python -m pytest -q                 # expected: 36 passed
 ```
 
-**Step 10 (optional): Superset dashboards**
+**Step 10 (optional): the Superset dashboard**
+
+Add a secret key and an admin password to `.env`, each generated with
+`python3 -c "import secrets; print(secrets.token_urlsafe(32))"`:
+
+```
+SUPERSET_SECRET_KEY=<generated>
+SUPERSET_ADMIN_PASSWORD=<generated>
+```
 
 ```bash
-uv run python -m analysis.export_duckdb    # writes ./lake.duckdb
+uv run python -m analysis.export_duckdb    # writes serving/lake.duckdb
+docker compose up -d --build superset      # first build takes a few minutes
 ```
 
-In Superset, with the `duckdb-engine` driver, the connection URI is
-`duckdb:////absolute/path/to/lake.duckdb?access_mode=read_only`.
+Open <http://localhost:8088>, sign in as `admin`, then open **Dashboards → Amsterdam
+Short-Term Rentals · Market Monitor**. After a gold refresh, rerun the export, then
+`docker compose restart superset`.
+
+To regenerate the dashboard pictures (Superset running, Chromium installed once with
+`uv run --no-project --with playwright playwright install chromium`):
+
+```bash
+set -a; . ./.env; set +a
+uv run --no-project --with playwright python dashboards/superset/capture.py
+```
 
 **Troubleshooting**
 
@@ -354,10 +413,11 @@ In Superset, with the `duckdb-engine` driver, the connection URI is
 | `Connection refused` on port 8333 | the container is stopped: `docker compose up -d seaweedfs` |
 | `permission denied` with Docker | log out and back in (the `docker` group) |
 | `ModuleNotFoundError` | run `uv run python -m ...` from the repository root |
+| Superset exits with `missing /data/lake.duckdb` | run the export first: `uv run python -m analysis.export_duckdb` |
 
-**Start over**: `docker compose down -v && rm -rf data/frozen lake.duckdb`, then resume at step 4.
+**Start over**: `docker compose --profile dashboards down -v && rm -rf data/frozen serving`, then resume at step 4.
 
-## 8. Project limits
+## 9. Project limits
 
 **The data**
 - **Four snapshots, one city.** One year of observation is not enough to speak of a long-term
@@ -383,6 +443,8 @@ In Superset, with the `duckdb-engine` driver, the connection URI is
   versions, so the erasure demo works on a copy to keep time travel working for the other demos.
 - **The source data is frozen.** Inside Airbnb keeps only twelve months of archives; the project
   relies on a downloaded copy verified by sha256.
+- **The dashboard is local and single-user.** Superset keeps its settings in SQLite, listens
+  on localhost only, and shows the last export: it is as fresh as `serving/lake.duckdb`.
 
 ## Licence
 

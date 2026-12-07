@@ -11,7 +11,7 @@
 ![Superset](https://img.shields.io/badge/Superset-dashboards-20A6C9?logo=apachesuperset&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![uv](https://img.shields.io/badge/uv-0.12.17-DE5FE9?logo=uv&logoColor=white)
-![tests](https://img.shields.io/badge/tests-27%20passed-2EA44F?logo=pytest&logoColor=white)
+![tests](https://img.shields.io/badge/tests-36%20passed-2EA44F?logo=pytest&logoColor=white)
 ![data](https://img.shields.io/badge/data-CC%20BY%204.0-lightgrey)
 
 **Français** · [English](README.en.md)
@@ -34,9 +34,10 @@ contraintes, historique et optimisation.
 3. [Les analyses : DuckDB et Apache Arrow](#3-les-analyses--duckdb-et-apache-arrow)
 4. [La gouvernance](#4-la-gouvernance)
 5. [Les six démonstrations](#5-les-six-démonstrations)
-6. [Architecture du projet](#6-architecture-du-projet)
-7. [Guide d'installation](#7-guide-dinstallation)
-8. [Limites du projet](#8-limites-du-projet)
+6. [Le tableau de bord](#6-le-tableau-de-bord)
+7. [Architecture du projet](#7-architecture-du-projet)
+8. [Guide d'installation](#8-guide-dinstallation)
+9. [Limites du projet](#9-limites-du-projet)
 
 ## 1. Architecture et couches
 
@@ -54,7 +55,7 @@ trois couches de tables Delta, stockées dans SeaweedFS, un S3 local lancé par 
 - 🥇 **Gold : la donnée qui répond aux questions.** Cinq agrégats métier par lot. Quand un lot
   arrive ou est corrigé, seule sa partition est recalculée.
 
-Une copie de gold, `lake.duckdb`, alimente les tableaux de bord Apache Superset.
+Une copie de gold, `serving/lake.duckdb`, alimente le tableau de bord Apache Superset (section 6).
 
 ## 2. Le rôle de Delta Lake
 
@@ -211,12 +212,54 @@ résultats, échoue si une vérification ne passe pas, et enregistre ses preuves
 
 ![Démo 6 — OPTIMIZE et Z-order](docs/images/demos/demo6_optimize_zorder.fr.png)
 
-## 6. Architecture du projet
+## 6. Le tableau de bord
+
+**Amsterdam Short-Term Rentals · Market Monitor** est un tableau de bord Apache Superset posé
+sur gold. Il est défini dans le code, dans `dashboards/superset/dashboard.py` (jeux de données,
+métriques, 23 graphiques, mise en page, filtres), et chargé à chaque démarrage du conteneur :
+rien n'est configuré à la main, et un redémarrage sert exactement ce que décrit le fichier.
+
+![Onglet Market overview](docs/images/dashboard/market_overview.png)
+
+| Onglet | À quelle question il répond |
+|---|---|
+| **Market overview** | Six indicateurs clés avec leur tendance et l'écart avec le snapshot précédent ; offre, ratios de structure du marché, prix demandé et disponibilité dans le temps |
+| **Neighbourhoods** | Prix médian par quartier, tableau de synthèse (quartiles de prix, part avec prix, couverture des licences), prix par quartier et par snapshot, prix contre disponibilité |
+| **Supply & demand** | Stock inactif par quartier, répartition des annonces, types de logement et demande mesurée par les avis |
+| **Data quality & lineage** | Violations des règles par snapshot, version Delta derrière chaque graphique, chaque commit avec la version qu'il a lue |
+
+Trois filtres (snapshot, quartier, type de logement) n'agissent que sur les graphiques où ils ont
+un sens. Le snapshot vaut par défaut le dernier lot ; les courbes de tendance montrent toujours
+tous les snapshots.
+
+- **Une seule couche sémantique.** Quatre jeux de données virtuels joignent les tables gold et
+  portent des métriques certifiées. Les ratios sont calculés sur des sommes de comptes
+  (`SUM(priced) / SUM(listings)`) et restent justes à tout niveau d'agrégation ; les prix sont
+  affichés en EUR, et un prix absent reste un vide.
+- **Lecture seule.** Superset lit `serving/lake.duckdb` via `duckdb-engine`, depuis un dossier
+  monté en lecture seule. Les tables Delta restent la référence.
+- **Testé.** `tests/test_dashboard.py` vérifie la mise en page et la portée des filtres, et
+  exécute la requête de chaque graphique sur le fichier exporté. `dashboards/superset/capture.py`
+  ouvre chaque onglet dans un navigateur sans interface, échoue à la moindre erreur de graphique
+  et produit les images de cette page.
+
+<details>
+<summary>Les trois autres onglets</summary>
+
+![Onglet Neighbourhoods](docs/images/dashboard/neighbourhoods.png)
+
+![Onglet Supply & demand](docs/images/dashboard/supply_demand.png)
+
+![Onglet Data quality & lineage](docs/images/dashboard/data_quality_lineage.png)
+
+</details>
+
+## 7. Architecture du projet
 
 ```
 Airbnb-lakehouse/
 ├── README.md, README.en.md    ce document (français, anglais)
-├── docker-compose.yml         SeaweedFS, le stockage S3 local
+├── docker-compose.yml         SeaweedFS (S3 local) et Superset
 ├── pyproject.toml, uv.lock    dépendances Python épinglées
 ├── .env.example               modèle de configuration (à copier en .env)
 ├── data/manifest.csv          URL, taille et sha256 de chaque fichier source
@@ -227,16 +270,17 @@ Airbnb-lakehouse/
 ├── transform/                 couches silver et gold, règles de validité
 ├── analysis/
 │   ├── scenarios.py           les 8 analyses
-│   ├── export_duckdb.py       copie lake.duckdb pour Superset
+│   ├── export_duckdb.py       copie serving/lake.duckdb pour Superset
 │   └── out/                   résultats : q1 … q8 (.sql, .csv, .md)
+├── dashboards/superset/       le tableau de bord en code, son image et son chargement
 ├── demos/                     les 6 démonstrations
 ├── assets/                    preuves des démonstrations, un dossier par démo
 ├── governance/                qualité, lignage, catalogue ; documents générés dans out/
-├── tests/                     27 tests unitaires et d'intégration
-└── docs/                      guide d'installation, schéma d'architecture, images des démos
+├── tests/                     36 tests unitaires et d'intégration
+└── docs/                      guide d'installation, schémas, images des démos et du tableau de bord
 ```
 
-## 7. Guide d'installation
+## 8. Guide d'installation
 
 Testé sur Ubuntu 26.04.1 LTS ; Windows 10/11 passe par WSL 2. Minimum : 4 cœurs, 8 Go de RAM, 3 Go de disque libre, accès Internet.
 
@@ -338,17 +382,35 @@ La démo 4 affiche volontairement une `DeltaError` : c'est l'écriture rejetée 
 **Étape 9 : vérifier**
 
 ```bash
-uv run python -m pytest -q                 # attendu : 27 passed
+uv run python -m pytest -q                 # attendu : 36 passed
 ```
 
-**Étape 10 (facultative) : tableaux de bord Superset**
+**Étape 10 (facultative) : le tableau de bord Superset**
+
+Ajouter à `.env` une clé secrète et un mot de passe administrateur, générés chacun avec
+`python3 -c "import secrets; print(secrets.token_urlsafe(32))"` :
+
+```
+SUPERSET_SECRET_KEY=<généré>
+SUPERSET_ADMIN_PASSWORD=<généré>
+```
 
 ```bash
-uv run python -m analysis.export_duckdb    # écrit ./lake.duckdb
+uv run python -m analysis.export_duckdb    # écrit serving/lake.duckdb
+docker compose up -d --build superset      # la première construction prend quelques minutes
 ```
 
-Dans Superset, avec le pilote `duckdb-engine`, l'URI de connexion est
-`duckdb:////chemin/absolu/vers/lake.duckdb?access_mode=read_only`.
+Ouvrir <http://localhost:8088>, se connecter en `admin`, puis **Dashboards → Amsterdam
+Short-Term Rentals · Market Monitor**. Après un rafraîchissement de gold, relancer l'export puis
+`docker compose restart superset`.
+
+Pour régénérer les images du tableau de bord (Superset démarré, Chromium installé une fois avec
+`uv run --no-project --with playwright playwright install chromium`) :
+
+```bash
+set -a; . ./.env; set +a
+uv run --no-project --with playwright python dashboards/superset/capture.py
+```
 
 **En cas de problème**
 
@@ -359,11 +421,12 @@ Dans Superset, avec le pilote `duckdb-engine`, l'URI de connexion est
 | `Connection refused` sur le port 8333 | le conteneur est arrêté : `docker compose up -d seaweedfs` |
 | `permission denied` avec Docker | se déconnecter puis se reconnecter (groupe `docker`) |
 | `ModuleNotFoundError` | lancer `uv run python -m ...` depuis la racine du dépôt |
+| Superset s'arrête sur `missing /data/lake.duckdb` | lancer d'abord l'export : `uv run python -m analysis.export_duckdb` |
 
-**Repartir de zéro** : `docker compose down -v && rm -rf data/frozen lake.duckdb`, puis reprendre
+**Repartir de zéro** : `docker compose --profile dashboards down -v && rm -rf data/frozen serving`, puis reprendre
 à l'étape 4.
 
-## 8. Limites du projet
+## 9. Limites du projet
 
 **Les données**
 - **Quatre instantanés, une seule ville.** Un an d'observation ne suffit pas pour parler de
@@ -391,6 +454,9 @@ Dans Superset, avec le pilote `duckdb-engine`, l'URI de connexion est
   casser le voyage dans le temps des autres démos.
 - **Les données sources sont figées.** Inside Airbnb ne garde que douze mois d'archives ; le
   projet repose sur une copie téléchargée et vérifiée par sha256.
+- **Le tableau de bord est local et mono-utilisateur.** Superset garde sa configuration dans
+  SQLite, n'écoute que sur localhost et montre le dernier export : il n'est pas plus frais que
+  `serving/lake.duckdb`.
 
 ## Licence
 
