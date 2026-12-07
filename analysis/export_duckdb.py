@@ -1,7 +1,7 @@
 """Copy the gold and meta tables into one DuckDB file for dashboards.
 
 Dashboard tools such as Apache Superset read DuckDB easily but not Delta on S3. This module
-reads each table with delta-rs and writes `lake.duckdb` with:
+reads each table with delta-rs and writes `serving/lake.duckdb` with:
 
 * one table per Delta table: `gold_<name>` and `meta_<name>`;
 * `export_info`: the Delta version each copy comes from, and when it was taken;
@@ -9,9 +9,10 @@ reads each table with delta-rs and writes `lake.duckdb` with:
 
 The Delta tables stay the source of truth: rerun this after each gold refresh. The file is
 written to a temporary name, then renamed, so a dashboard never reads a half-written file.
-The erasure register is not exported, because it is personal data.
+The erasure register is not exported, because it is personal data. The Superset container
+mounts `serving/` read-only (see docker-compose.yml).
 
-Run: uv run python -m analysis.export_duckdb             # writes ./lake.duckdb
+Run: uv run python -m analysis.export_duckdb             # writes serving/lake.duckdb
      LAKEHOUSE_DUCKDB=/path/lake.duckdb uv run python -m analysis.export_duckdb
 """
 
@@ -65,7 +66,7 @@ ORDER BY 1
 
 
 def main() -> int:
-    target = Path(os.environ.get("LAKEHOUSE_DUCKDB", "lake.duckdb")).resolve()
+    target = Path(os.environ.get("LAKEHOUSE_DUCKDB", "serving/lake.duckdb")).resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(target.name + ".tmp")
     tmp.unlink(missing_ok=True)

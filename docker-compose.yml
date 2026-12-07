@@ -15,5 +15,27 @@ services:
       - seaweedfs-data:/data
     restart: unless-stopped
 
+  # Dashboards: Superset over the read-only DuckDB copy of gold (serving/lake.duckdb).
+  # Build and start: docker compose up -d --build superset   ->   http://localhost:8088
+  superset:
+    build: ./dashboards/superset
+    image: lakehouse-superset:6.1.0
+    container_name: lakehouse-superset
+    profiles: ["dashboards"]
+    ports:
+      - "127.0.0.1:8088:8088"
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?set SUPERSET_SECRET_KEY in .env}
+      SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER:-admin}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:?set SUPERSET_ADMIN_PASSWORD in .env}
+      SUPERSET_LOAD_EXAMPLES: "no"
+    volumes:
+      # A directory, not the file: the export replaces lake.duckdb atomically, and a file bind
+      # mount would keep showing the old copy.
+      - ./serving:/data:ro
+      - superset-home:/app/superset_home
+    restart: unless-stopped
+
 volumes:
   seaweedfs-data:
+  superset-home:
