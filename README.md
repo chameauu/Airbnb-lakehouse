@@ -27,6 +27,8 @@ mains d'hôtes qui gèrent plusieurs logements ?
 chaque chiffre historisé et vérifiable : évolution de schéma, MERGE audité, effacement réel,
 contraintes, historique et optimisation.
 
+**Pour voir le projet :** [vidéo de démonstration](docs/demo.mp4) (4 min 37) · [présentation](docs/presentation.pptx) (PowerPoint)
+
 ## Sommaire
 
 1. [Architecture et couches](#1-architecture-et-couches)
@@ -277,7 +279,7 @@ Airbnb-lakehouse/
 ├── assets/                    preuves des démonstrations, un dossier par démo
 ├── governance/                qualité, lignage, catalogue ; documents générés dans out/
 ├── tests/                     36 tests unitaires et d'intégration
-└── docs/                      guide d'installation, schémas, images des démos et du tableau de bord
+└── docs/                      vidéo de démo, présentation, guide d'installation, schémas, images des démos et du tableau de bord
 ```
 
 ## 8. Guide d'installation

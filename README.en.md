@@ -27,6 +27,8 @@ of hosts who run several homes?
 number historised and verifiable: schema evolution, audited MERGE, real erasure, constraints,
 history and optimisation.
 
+**See the project:** [demo video](docs/demo.mp4) (4 min 37) · [presentation](docs/presentation.pptx) (PowerPoint, in French)
+
 ## Contents
 
 1. [Architecture and layers](#1-architecture-and-layers)
@@ -269,7 +271,7 @@ Airbnb-lakehouse/
 ├── assets/                    demo evidence, one folder per demo
 ├── governance/                quality, lineage, catalog; generated documents in out/
 ├── tests/                     36 unit and integration tests
-└── docs/                      installation guide, diagrams, demo and dashboard pictures
+└── docs/                      demo video, presentation, installation guide, diagrams, demo and dashboard pictures
 ```
 
 ## 8. Installation guide
