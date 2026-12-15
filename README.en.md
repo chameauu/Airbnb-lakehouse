@@ -27,7 +27,7 @@ of hosts who run several homes?
 number historised and verifiable: schema evolution, audited MERGE, real erasure, constraints,
 history and optimisation.
 
-**See the project:** [demo video](https://drive.google.com/file/d/14z0N-jrbVVimF_RuJRcFqvadGzbVFx7y/view) · [presentation](docs/presentation.pptx) (PowerPoint, in French)
+**See the project:** [demo video](https://drive.google.com/file/d/14z0N-jrbVVimF_RuJRcFqvadGzbVFx7y/view) · [presentation](docs/presentation.pptx) (PowerPoint, in French) · [installation guide](docs/guide_installation.pdf) (PDF, in French)
 
 ## Contents
 
@@ -275,6 +275,8 @@ Airbnb-lakehouse/
 ```
 
 ## 8. Installation guide
+
+This guide is also available as a PDF, in French: [guide_installation.pdf](docs/guide_installation.pdf).
 
 Tested on Ubuntu 26.04.1 LTS; Windows 10/11 goes through WSL 2. Minimum: 4 cores, 8 GB of RAM, 3 GB of free disk, Internet access.
 

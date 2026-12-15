@@ -27,7 +27,7 @@ mains d'hôtes qui gèrent plusieurs logements ?
 chaque chiffre historisé et vérifiable : évolution de schéma, MERGE audité, effacement réel,
 contraintes, historique et optimisation.
 
-**Pour voir le projet :** [vidéo de démonstration](https://drive.google.com/file/d/14z0N-jrbVVimF_RuJRcFqvadGzbVFx7y/view) · [présentation](docs/presentation.pptx) (PowerPoint)
+**Pour voir le projet :** [vidéo de démonstration](https://drive.google.com/file/d/14z0N-jrbVVimF_RuJRcFqvadGzbVFx7y/view) · [présentation](docs/presentation.pptx) (PowerPoint) · [guide d'installation](docs/guide_installation.pdf) (PDF)
 
 ## Sommaire
 
@@ -283,6 +283,8 @@ Airbnb-lakehouse/
 ```
 
 ## 8. Guide d'installation
+
+Ce guide existe aussi en PDF : [guide_installation.pdf](docs/guide_installation.pdf).
 
 Testé sur Ubuntu 26.04.1 LTS ; Windows 10/11 passe par WSL 2. Minimum : 4 cœurs, 8 Go de RAM, 3 Go de disque libre, accès Internet.
 
